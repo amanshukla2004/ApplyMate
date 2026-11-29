@@ -125,6 +125,9 @@ https://blogwho.onrender.com/
     expect(parsed.projects[0].name).toBe('Roomly');
     expect(parsed.projects[0].technologies).toContain('Spring Boot');
     expect(parsed.projects[0].technologies).toContain('PostgreSQL');
+    expect(parsed.projects[0].technologies).toContain('Stripe SDK');
+    expect(parsed.projects[0].startDate).toBe('Feb 2026');
+    expect(parsed.projects[0].endDate).toBe('Mar 2026');
     expect(parsed.projects[0].githubUrl).toContain('airBnbApp');
     expect(parsed.projects[0].liveUrl).toContain('nox-hotelmanagement.vercel.app');
     expect(parsed.projects[0].shortDescription).toContain('reduction in transaction errors');
@@ -133,6 +136,12 @@ https://blogwho.onrender.com/
     expect(parsed.projects[0].detailedDescription).toContain('Coordinated secure payment workflows');
 
     expect(parsed.projects[1].name).toBe('BLOGWHO');
+    expect(parsed.projects[1].technologies).toContain('Spring Boot');
+    expect(parsed.projects[1].technologies).toContain('LangGraph');
+    expect(parsed.projects[1].technologies).toContain('Spring Security');
+    expect(parsed.projects[1].technologies).toContain('REST APIs');
+    expect(parsed.projects[1].startDate).toBe('Jun 2026');
+    expect(parsed.projects[1].endDate).toBe('Jul 2026');
     expect(parsed.projects[1].githubUrl).toContain('Agentic_blog_generation_Saas');
     expect(parsed.projects[1].liveUrl).toContain('blogwho.onrender.com');
     expect(parsed.projects[1].detailedDescription).toContain('role-scoped access control');

@@ -400,19 +400,20 @@ export const SidePanel: React.FC = () => {
       // Intelligent Phone & Country Code mapper
       if (f.canonicalField === 'PHONE') {
         const fullPhone = activeProfile?.personal?.phone || '';
-        const digits = fullPhone.replace(/\D/g, '');
-        const nationalNum = digits.length > 10 && digits.startsWith('91') ? digits.slice(2) : digits;
+        const phoneMatch = fullPhone.match(/^(\+\d{1,4})\s*(.*)$/);
+        const dialCode = phoneMatch ? phoneMatch[1] : '+1';
+        const dialDigits = dialCode.replace(/\D/g, '');
+        const nationalNum = phoneMatch ? phoneMatch[2].replace(/\D/g, '') : fullPhone.replace(/\D/g, '');
 
         if (f.options && f.options.length > 0) {
           const matchedOpt = f.options.find((opt) => {
             const valLower = (opt.value || '').toLowerCase().trim();
             const textLower = (opt.label || '').toLowerCase().trim();
             return (
-              valLower === '+91' ||
-              valLower === '91' ||
-              valLower === 'in' ||
-              textLower.includes('+91') ||
-              textLower.includes('india') ||
+              valLower === dialCode ||
+              valLower === dialDigits ||
+              textLower.includes(dialCode) ||
+              textLower.includes(`(${dialCode})`) ||
               valLower.includes('mobile') ||
               textLower.includes('mobile') ||
               valLower.includes('cell') ||
@@ -423,7 +424,43 @@ export const SidePanel: React.FC = () => {
             val = matchedOpt.value || matchedOpt.label;
           }
         } else {
-          val = nationalNum.length === 10 ? nationalNum : fullPhone;
+          val = nationalNum.length >= 7 && nationalNum.length <= 15 ? nationalNum : fullPhone;
+        }
+      }
+
+      // Intelligent Country option mapper
+      if (f.canonicalField === 'COUNTRY' && f.options && f.options.length > 0 && activeProfile?.address?.country) {
+        const targetCountry = activeProfile.address.country.toLowerCase().trim();
+        for (const opt of f.options) {
+          const optVal = (opt.value || '').toLowerCase().trim();
+          const optText = (opt.label || '').toLowerCase().trim();
+          if (
+            optVal === targetCountry ||
+            optText === targetCountry ||
+            optText.includes(targetCountry) ||
+            targetCountry.includes(optText)
+          ) {
+            val = opt.value || opt.label;
+            break;
+          }
+        }
+      }
+
+      // Intelligent State option mapper
+      if (f.canonicalField === 'STATE' && f.options && f.options.length > 0 && activeProfile?.address?.state) {
+        const targetState = activeProfile.address.state.toLowerCase().trim();
+        for (const opt of f.options) {
+          const optVal = (opt.value || '').toLowerCase().trim();
+          const optText = (opt.label || '').toLowerCase().trim();
+          if (
+            optVal === targetState ||
+            optText === targetState ||
+            optText.includes(targetState) ||
+            targetState.includes(optText)
+          ) {
+            val = opt.value || opt.label;
+            break;
+          }
         }
       }
 
@@ -486,9 +523,9 @@ export const SidePanel: React.FC = () => {
       case 'ZIP_CODE':
         return p.address.postalCode || '';
       case 'COUNTRY':
-        return p.address.country || 'India';
+        return p.address.country || '';
       case 'FULL_LOCATION': {
-        const parts = [p.address.city, p.address.state, p.address.country || 'India'].filter(Boolean);
+        const parts = [p.address.city, p.address.state, p.address.country].filter(Boolean);
         return parts.join(', ');
       }
       case 'LINKEDIN_URL':
@@ -1797,6 +1834,11 @@ export const SidePanel: React.FC = () => {
                                 <h4 style={{ fontSize: '13px', fontWeight: 700, margin: 0, color: 'var(--text)' }}>
                                   {prj.name}
                                 </h4>
+                                {(prj.startDate || prj.endDate) && (
+                                  <span style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 600, display: 'block', margin: '2px 0' }}>
+                                    📅 {prj.startDate} {prj.startDate && prj.endDate ? '–' : ''} {prj.endDate}
+                                  </span>
+                                )}
                                 {prj.shortDescription && (
                                   <p style={{ fontSize: '11.5px', color: 'var(--muted)', margin: '2px 0 0' }}>
                                     {prj.shortDescription}
@@ -2424,6 +2466,19 @@ export const SidePanel: React.FC = () => {
                           </button>
                         ))}
                       </div>
+                    </div>
+                  )}
+
+                  {jobAnalysis.tailoringAdvice && jobAnalysis.tailoringAdvice.length > 0 && (
+                    <div style={{ marginTop: '8px', borderTop: '1px solid var(--line)', paddingTop: '8px' }}>
+                      <label className="f" style={{ fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <span>🎯</span> Role-Specific Resume Tailoring
+                      </label>
+                      <ul style={{ margin: '4px 0 0 16px', padding: 0, fontSize: '12px', color: 'var(--muted)', lineHeight: '1.5' }}>
+                        {jobAnalysis.tailoringAdvice.map((advice, idx) => (
+                          <li key={idx} style={{ marginBottom: '4px' }}>{advice}</li>
+                        ))}
+                      </ul>
                     </div>
                   )}
 

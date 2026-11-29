@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Card } from '../../components/ui/Card';
 import { AddressInfo } from '../../types/profile';
+import { GLOBAL_COUNTRIES, getCountryByName } from '../../data/countries';
+import { getSubdivisionsForCountry } from '../../data/subdivisions';
 
 export interface AddressViewProps {
   address: AddressInfo;
@@ -9,6 +11,10 @@ export interface AddressViewProps {
 
 export const AddressView: React.FC<AddressViewProps> = ({ address, onChange }) => {
   const isMissing = (val?: string) => !val || val.trim() === '';
+
+  const subdivisions = useMemo(() => {
+    return getSubdivisionsForCountry(address.country);
+  }, [address.country]);
 
   const getHighlightStyle = (val?: string) => {
     if (isMissing(val)) {
@@ -20,6 +26,21 @@ export const AddressView: React.FC<AddressViewProps> = ({ address, onChange }) =
     }
     return undefined;
   };
+
+  // Dynamically compute states/provinces for the selected country
+  const subdivisions = useMemo(() => {
+    return getSubdivisionsForCountry(address.country);
+  }, [address.country]);
+
+  const statePlaceholder = useMemo(() => {
+    const c = getCountryByName(address.country);
+    if (c?.code === 'US') return 'e.g. California or CA';
+    if (c?.code === 'IN') return 'e.g. Karnataka or KA';
+    if (c?.code === 'CA') return 'e.g. Ontario or ON';
+    if (c?.code === 'AU') return 'e.g. New South Wales or NSW';
+    if (c?.code === 'DE') return 'e.g. Bavaria (Bayern)';
+    return 'State, province, or region';
+  }, [address.country]);
 
   return (
     <div className="view" id="v-address">
@@ -87,40 +108,7 @@ export const AddressView: React.FC<AddressViewProps> = ({ address, onChange }) =
               style={getHighlightStyle(address.city)}
               value={address.city || ''}
               onChange={(e) => onChange('city', e.target.value)}
-              placeholder="e.g. Noida / San Francisco"
-            />
-          </div>
-
-          <div>
-            <label className="f" htmlFor="sta">State / Province</label>
-            <input
-              className="in"
-              id="sta"
-              list="state-list"
-              value={address.state || ''}
-              onChange={(e) => onChange('state', e.target.value)}
-              placeholder="e.g. Uttar Pradesh / California"
-            />
-            <datalist id="state-list">
-              <option value="Uttar Pradesh" />
-              <option value="Karnataka" />
-              <option value="Maharashtra" />
-              <option value="Delhi" />
-              <option value="California" />
-              <option value="New York" />
-              <option value="Texas" />
-              <option value="Washington" />
-            </datalist>
-          </div>
-
-          <div>
-            <label className="f" htmlFor="pc">Postal / Zip code</label>
-            <input
-              className="in"
-              id="pc"
-              value={address.postalCode || ''}
-              onChange={(e) => onChange('postalCode', e.target.value)}
-              placeholder="e.g. 201301 / 94107"
+              placeholder="e.g. San Francisco / Bengaluru"
             />
           </div>
 
@@ -134,10 +122,55 @@ export const AddressView: React.FC<AddressViewProps> = ({ address, onChange }) =
             <input
               className="in"
               id="co"
+              list="country-list"
               style={getHighlightStyle(address.country)}
               value={address.country || ''}
               onChange={(e) => onChange('country', e.target.value)}
-              placeholder="e.g. India / United States"
+              placeholder="e.g. United States or India"
+            />
+            <datalist id="country-list">
+              {GLOBAL_COUNTRIES.map((c) => (
+                <option key={c.code} value={c.name}>
+                  {c.code}
+                </option>
+              ))}
+            </datalist>
+          </div>
+
+          <div>
+            <label className="f" htmlFor="sta">
+              State / Province
+              {subdivisions.length > 0 && (
+                <span style={{ color: 'var(--muted)', fontSize: '11px', marginLeft: '6px' }}>
+                  ({subdivisions.length} regions)
+                </span>
+              )}
+            </label>
+            <input
+              className="in"
+              id="sta"
+              list="state-list"
+              value={address.state || ''}
+              onChange={(e) => onChange('state', e.target.value)}
+              placeholder={statePlaceholder}
+            />
+            <datalist id="state-list">
+              {subdivisions.map((s) => (
+                <option key={s.code} value={s.name}>
+                  {s.code}
+                </option>
+              ))}
+            </datalist>
+          </div>
+
+          <div>
+            <label className="f" htmlFor="pc">Postal / Zip code</label>
+            <input
+              className="in"
+              id="pc"
+              value={address.postalCode || ''}
+              onChange={(e) => onChange('postalCode', e.target.value)}
+              placeholder="e.g. 94107 or 201301"
             />
           </div>
         </form>

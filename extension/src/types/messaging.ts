@@ -54,7 +54,17 @@ export type ExtensionMessage =
   | { type: 'RELOAD_ACTIVE_TAB' }
   | { type: 'HIGHLIGHT_FIELD'; fieldId: string; highlight: boolean; tabId?: number }
   | { type: 'GET_USER_PROFILE' }
-  | { type: 'EXECUTE_AUTOFILL_SHORTCUT'; data?: { profile?: any; edu?: any[]; exp?: any[]; skills?: any[] } }
+  | {
+      type: 'EXECUTE_AUTOFILL_SHORTCUT';
+      data?: {
+        profile?: any;
+        edu?: any[];
+        exp?: any[];
+        skills?: any[];
+        answers?: any[];
+        projects?: any[];
+      };
+    }
   | { type: 'SCRAPE_JOB_DESCRIPTION' }
   | { type: 'WORKDAY_STEP_CHANGED'; data: { stepTitle: string; fields: DetectedField[]; website: WebsiteMetadata } }
   | { type: 'RECORD_APPLICATION'; data: { companyName?: string; jobTitle?: string; jobUrl?: string; platform?: string } }

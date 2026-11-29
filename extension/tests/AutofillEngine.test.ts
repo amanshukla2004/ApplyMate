@@ -152,4 +152,26 @@ describe('AutofillEngine', () => {
     expect(noEl.checked).toBe(true);
     expect(yesEl.checked).toBe(false);
   });
+
+  it('autofills open-ended textarea question with Answer Bank and AI generated answers', async () => {
+    document.body.innerHTML = `
+      <form id="essay-app">
+        <label for="why_hire">Why should we hire you?</label>
+        <textarea id="why_hire" name="whyHire"></textarea>
+      </form>
+    `;
+
+    const detected = domScanner.scan();
+    const essayField = detected.find((f) => f.elementId === 'why_hire')!;
+    expect(essayField).toBeDefined();
+
+    const textareaEl = document.getElementById('why_hire') as HTMLTextAreaElement;
+    expect(textareaEl.value).toBe('');
+
+    const answerText = 'I bring strong full-stack skills and hands-on experience building performant, production-ready web apps.';
+    const result = await autofillEngine.fillField(essayField.id, answerText);
+
+    expect(result.success).toBe(true);
+    expect(textareaEl.value).toBe(answerText);
+  });
 });

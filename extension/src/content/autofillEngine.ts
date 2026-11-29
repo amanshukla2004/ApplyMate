@@ -181,23 +181,22 @@ export class AutofillEngine {
         select.id.toLowerCase().includes('country') ||
         select.id.toLowerCase().includes('dial') ||
         select.closest('[class*="phone"], [class*="mobile"], [class*="tel"]') !== null ||
-        normTarget.includes('+91') ||
-        normTarget.includes('91');
+        normTarget.startsWith('+') ||
+        /^\+?\d{1,4}$/.test(normTarget);
 
       if (isPhoneOrCountrySelect) {
-        // 1. Check for Country Code options (+91, India, IN, 91)
+        // 1. Check for Country Code options dynamically matching target dial code or country
+        const dialDigits = normTarget.replace(/\D/g, '');
         for (let i = 0; i < select.options.length; i++) {
           const opt = select.options[i];
           const optVal = opt.value.toLowerCase().trim();
           const optText = opt.text.toLowerCase().trim();
           if (
-            optVal === '+91' ||
-            optVal === '91' ||
-            optVal === 'in' ||
-            optText.includes('+91') ||
-            optText.includes('india') ||
-            optText.includes('ind (+91)') ||
-            optText.includes('india (+91)')
+            normTarget &&
+            (optVal === normTarget ||
+              optText === normTarget ||
+              optText.includes(normTarget) ||
+              (dialDigits.length > 0 && (optVal === dialDigits || optVal.replace(/\D/g, '') === dialDigits || optText.includes(`+${dialDigits}`) || optText.includes(`(${dialDigits})`))))
           ) {
             matchedIndex = i;
             break;

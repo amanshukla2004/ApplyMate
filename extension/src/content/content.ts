@@ -2,6 +2,7 @@ import { adapterRegistry } from '../adapters/adapterRegistry';
 import { ExtensionMessage } from '../types/messaging';
 import { domScanner } from './domScanner';
 import { DANCING_SCRIPT_BASE64 } from './dancingScriptBase64';
+import { aiService } from '../services/ai/aiService';
 
 console.log('[happlied] Content script loaded on:', window.location.href);
 
@@ -413,6 +414,8 @@ async function executeAutofillFromProfile(passedProfileData?: {
   edu?: any[];
   exp?: any[];
   skills?: any[];
+  answers?: any[];
+  projects?: any[];
 }): Promise<{ filledCount: number; error?: string }> {
   try {
     let profileData = passedProfileData;
@@ -438,7 +441,7 @@ async function executeAutofillFromProfile(passedProfileData?: {
       return { filledCount: 0, error: 'Profile not available' };
     }
 
-    const { profile, edu = [], exp = [], skills = [] } = profileData;
+    const { profile, edu = [], exp = [], skills = [], answers = [], projects = [] } = profileData;
 
     // Check if profile has any actual personal data
     const p = profile?.personal;
@@ -466,21 +469,78 @@ async function executeAutofillFromProfile(passedProfileData?: {
       if (f.fieldType === 'file') continue;
       let val = resolveCanonicalValue(f.canonicalField, profile, edu, exp, skills);
 
+      // Intelligent Degree option mapper
+      if (f.canonicalField === 'DEGREE' && f.options && f.options.length > 0 && edu[0]?.degree) {
+        const userDeg = edu[0].degree.toLowerCase();
+        for (const opt of f.options) {
+          const optText = (opt.label || opt.value || '').toLowerCase();
+          if (
+            (userDeg.includes('bachelor') ||
+              userDeg.includes('b.tech') ||
+              userDeg.includes('b.e') ||
+              userDeg.includes('btech') ||
+              userDeg.includes('b.s') ||
+              userDeg.includes('bca') ||
+              userDeg.includes('undergraduate')) &&
+            optText.includes('bachelor')
+          ) {
+            val = opt.value || opt.label;
+            break;
+          }
+          if (
+            (userDeg.includes('master') ||
+              userDeg.includes('m.tech') ||
+              userDeg.includes('mtech') ||
+              userDeg.includes('mba') ||
+              userDeg.includes('mca') ||
+              userDeg.includes('m.s') ||
+              userDeg.includes('postgraduate')) &&
+            optText.includes('master')
+          ) {
+            val = opt.value || opt.label;
+            break;
+          }
+        }
+      }
+
+      // Intelligent Month option mapper for education dates
+      if ((f.canonicalField === 'END_MONTH' || f.canonicalField === 'START_MONTH') && f.options && f.options.length > 0) {
+        const userMonth = f.canonicalField === 'END_MONTH' ? (edu[0]?.endMonth || '06') : (edu[0]?.startMonth || '08');
+        const monthNum = parseInt(userMonth, 10) || (f.canonicalField === 'END_MONTH' ? 6 : 8);
+        const monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+        const targetName = monthNames[monthNum - 1];
+
+        for (const opt of f.options) {
+          const optVal = (opt.value || '').toLowerCase().trim();
+          const optText = (opt.label || '').toLowerCase().trim();
+          if (
+            optVal === String(monthNum) ||
+            optVal === String(monthNum).padStart(2, '0') ||
+            optText.includes(targetName) ||
+            optVal.includes(targetName.slice(0, 3))
+          ) {
+            val = opt.value || opt.label;
+            break;
+          }
+        }
+      }
+
       if (f.canonicalField === 'PHONE') {
         const fullPhone = profile.personal?.phone || '';
-        const digits = fullPhone.replace(/\D/g, '');
-        const nationalNum = digits.length > 10 && digits.startsWith('91') ? digits.slice(2) : digits;
+        const phoneMatch = fullPhone.match(/^(\+\d{1,4})\s*(.*)$/);
+        const dialCode = phoneMatch ? phoneMatch[1] : '+1';
+        const dialDigits = dialCode.replace(/\D/g, '');
+        const nationalNum = phoneMatch ? phoneMatch[2].replace(/\D/g, '') : fullPhone.replace(/\D/g, '');
 
         if (f.options && f.options.length > 0) {
           const matchedOpt = f.options.find((opt) => {
             const valLower = (opt.value || '').toLowerCase().trim();
             const textLower = (opt.label || '').toLowerCase().trim();
             return (
-              valLower === '+91' ||
-              valLower === '91' ||
-              valLower === 'in' ||
-              textLower.includes('+91') ||
-              textLower.includes('india') ||
+              valLower === dialCode ||
+              valLower === dialDigits ||
+              textLower.includes(dialCode) ||
+              textLower.includes(`(${dialCode})`) ||
               valLower.includes('mobile') ||
               textLower.includes('mobile') ||
               valLower.includes('cell') ||
@@ -491,7 +551,81 @@ async function executeAutofillFromProfile(passedProfileData?: {
             val = matchedOpt.value || matchedOpt.label;
           }
         } else {
-          val = nationalNum.length === 10 ? nationalNum : fullPhone;
+          val = nationalNum.length >= 7 && nationalNum.length <= 15 ? nationalNum : fullPhone;
+        }
+      }
+
+      // Intelligent Country option mapper
+      if (f.canonicalField === 'COUNTRY' && f.options && f.options.length > 0 && profile.address?.country) {
+        const targetCountry = profile.address.country.toLowerCase().trim();
+        for (const opt of f.options) {
+          const optVal = (opt.value || '').toLowerCase().trim();
+          const optText = (opt.label || '').toLowerCase().trim();
+          if (
+            optVal === targetCountry ||
+            optText === targetCountry ||
+            optText.includes(targetCountry) ||
+            targetCountry.includes(optText)
+          ) {
+            val = opt.value || opt.label;
+            break;
+          }
+        }
+      }
+
+      // Intelligent State option mapper
+      if (f.canonicalField === 'STATE' && f.options && f.options.length > 0 && profile.address?.state) {
+        const targetState = profile.address.state.toLowerCase().trim();
+        for (const opt of f.options) {
+          const optVal = (opt.value || '').toLowerCase().trim();
+          const optText = (opt.label || '').toLowerCase().trim();
+          if (
+            optVal === targetState ||
+            optText === targetState ||
+            optText.includes(targetState) ||
+            targetState.includes(optText)
+          ) {
+            val = opt.value || opt.label;
+            break;
+          }
+        }
+      }
+
+      // If not resolved from canonical profile, run through Answer Bank / Contextual AI resolution
+      if (!val && f.label) {
+        try {
+          const generated = await aiService.generateAnswer(
+            f.label,
+            profile,
+            projects,
+            exp,
+            edu,
+            f.options,
+            f.fieldType,
+            answers
+          );
+          if (generated && generated.answer) {
+            val = generated.answer;
+          }
+        } catch (genErr) {
+          console.warn('[happlied QuickFill] Answer generation note:', genErr);
+        }
+      }
+
+      // Choice options value reconciliation (e.g. Yes -> 1/true/Yes, or matching dropdown option)
+      if (f.options && f.options.length > 0) {
+        if (val) {
+          const normVal = val.toLowerCase().trim();
+          const matchedOpt = f.options.find(
+            (opt) =>
+              opt.value.toLowerCase().trim() === normVal ||
+              opt.label.toLowerCase().trim() === normVal ||
+              (normVal === 'yes' && (opt.value === '1' || opt.value === 'true' || opt.label.toLowerCase() === 'yes')) ||
+              (normVal === 'no' && (opt.value === '0' || opt.value === 'false' || opt.label.toLowerCase() === 'no'))
+          );
+          if (matchedOpt) {
+            val = matchedOpt.value || matchedOpt.label;
+          }
         }
       }
 
@@ -603,11 +737,11 @@ function resolveCanonicalValue(
     case 'STATE':
       return profile.address?.state || '';
     case 'COUNTRY':
-      return profile.address?.country || 'India';
+      return profile.address?.country || '';
     case 'ZIP_CODE':
       return profile.address?.postalCode || '';
     case 'FULL_LOCATION': {
-      const parts = [profile.address?.city, profile.address?.state, profile.address?.country || 'India'].filter(Boolean);
+      const parts = [profile.address?.city, profile.address?.state, profile.address?.country].filter(Boolean);
       return parts.join(', ');
     }
     case 'LINKEDIN_URL':
@@ -780,10 +914,87 @@ function resolveCanonicalValue(
   }
 }
 
-function initSubmitDetection() {
-  if (typeof document === 'undefined') return;
+let isSubmitDetectionInitialized = false;
+let lastRecordedTime = 0;
+let lastRecordedUrl = '';
 
-  document.addEventListener('submit', () => recordApplicationOnSubmit(), true);
+function isAuthPageOrForm(targetForm?: HTMLFormElement | null): boolean {
+  if (typeof window === 'undefined') return false;
+  const url = window.location.href.toLowerCase();
+  const pathname = window.location.pathname.toLowerCase();
+  const title = (document.title || '').toLowerCase().trim();
+
+  // 1. Auth URL patterns
+  const authUrlKeywords = [
+    '/login',
+    '/signin',
+    '/sign-in',
+    '/auth',
+    '/oauth',
+    '/sso',
+    '/session',
+    '/accounts/login',
+    '/user/login',
+    '/password',
+    '/checkpoint',
+    '/authenticate',
+    '/register',
+    '/signup',
+    '/sign-up',
+    '/forgot-password',
+    '/reset-password',
+    '/verify',
+    '/otp',
+    '/2fa',
+    '/two-factor',
+    '/mfa',
+  ];
+  if (authUrlKeywords.some((kw) => pathname.includes(kw) || url.includes(kw))) {
+    return true;
+  }
+
+  // 2. Auth title keywords
+  const authTitleKeywords = [
+    'sign in',
+    'log in',
+    'login',
+    'signin',
+    'authentication',
+    'reset password',
+    'forgot password',
+    'create account',
+    'register',
+    'sign up',
+    'one-time password',
+    'two-factor',
+  ];
+  if (authTitleKeywords.some((kw) => title.includes(kw))) {
+    return true;
+  }
+
+  // 3. Active form check: password input without resume/job fields
+  const form = targetForm || document.activeElement?.closest('form') || document.querySelector('form');
+  if (form) {
+    const hasPassword = !!form.querySelector('input[type="password"]');
+    const hasResumeUpload = !!form.querySelector('input[type="file"]');
+    const formText = (form.innerText || '').toLowerCase();
+    const hasJobKeywords = /resume|curriculum vitae|\bcv\b|portfolio|cover letter|experience|education|applicant|position/i.test(formText);
+    if (hasPassword && !hasResumeUpload && !hasJobKeywords) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function initSubmitDetection() {
+  if (typeof document === 'undefined' || isSubmitDetectionInitialized) return;
+  isSubmitDetectionInitialized = true;
+
+  document.addEventListener('submit', (e) => {
+    const form = e.target as HTMLFormElement;
+    recordApplicationOnSubmit(form);
+  }, true);
 
   document.addEventListener(
     'click',
@@ -794,12 +1005,15 @@ function initSubmitDetection() {
       if (btn) {
         const text = (btn.textContent || btn.getAttribute('value') || '').toLowerCase().trim();
         if (
-          text === 'submit' ||
+          text === 'submit application' ||
           text.includes('submit application') ||
-          text === 'apply' ||
-          text.includes('send application')
+          text === 'send application' ||
+          text.includes('send application') ||
+          text === 'apply now' ||
+          (text === 'apply' && !text.includes('filter') && !text.includes('coupon'))
         ) {
-          recordApplicationOnSubmit();
+          const form = btn.closest('form') as HTMLFormElement | null;
+          recordApplicationOnSubmit(form);
         }
       }
     },
@@ -839,11 +1053,51 @@ function extractCompanyName(): string {
   return 'Company';
 }
 
-function recordApplicationOnSubmit() {
+function recordApplicationOnSubmit(targetForm?: HTMLFormElement | null) {
   try {
-    const jobTitle = document.title.split(/[-|–•]/)[0].trim() || 'Software Engineer';
-    const companyName = extractCompanyName();
+    const now = Date.now();
+    // Cooldown: prevent multiple events (click + submit) or double firing within 30 seconds
+    if (now - lastRecordedTime < 30000 && lastRecordedUrl === window.location.href) {
+      return;
+    }
+
+    // 1. Guard against auth / login / signup pages
+    if (isAuthPageOrForm(targetForm)) {
+      return;
+    }
+
+    // 2. Job title sanity check (ensure it is not a login/dashboard title)
+    const rawTitle = (document.title || '').split(/[-|–•]/)[0].trim();
+    if (
+      !rawTitle ||
+      /^(sign in|log in|login|signin|register|signup|reset password|forgot password|welcome|dashboard|home|untitled|search|authentication)/i.test(rawTitle)
+    ) {
+      return;
+    }
+
+    // 3. Adapter & Generic Form validation
     const adapter = adapterRegistry.getActiveAdapter();
+    const isGeneric = adapter.name.toLowerCase().includes('generic');
+
+    if (isGeneric) {
+      // For generic web pages, require positive indicators of an actual job application
+      const form = targetForm || document.activeElement?.closest('form') || document.querySelector('form');
+      const hasFile = !!form?.querySelector('input[type="file"]');
+      const formText = (form?.innerText || '').toLowerCase();
+      const hasJobTerms = /resume|curriculum vitae|\bcv\b|portfolio|cover letter|work experience|employment history|years of experience|expected ctc|expected salary|notice period|work authorization/i.test(formText);
+      const urlHasJob = /\/(jobs|careers|apply|openings|positions|job)\b/i.test(window.location.pathname);
+
+      if (!hasFile && !hasJobTerms && !urlHasJob) {
+        // Not a job application form
+        return;
+      }
+    }
+
+    lastRecordedTime = now;
+    lastRecordedUrl = window.location.href;
+
+    const jobTitle = rawTitle || 'Software Engineer';
+    const companyName = extractCompanyName();
     const platform = adapter.name
       .replace(/ (Job Board|Application Form|Application Portal|Career Portal|Easy Apply|Web Form)/gi, '')
       .trim();
@@ -936,8 +1190,13 @@ function initWorkdayWizardWatcher() {
   }
 }
 
+let isContentScriptInitialized = false;
+
 if (typeof document !== 'undefined') {
   const startAll = () => {
+    if (isContentScriptInitialized) return;
+    isContentScriptInitialized = true;
+
     initWidgetWatcher();
     initKeyboardShortcut();
     initSubmitDetection();

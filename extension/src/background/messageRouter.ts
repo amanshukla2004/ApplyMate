@@ -6,6 +6,8 @@ import { ApplicationRecord } from '../types/profile';
 import { savedJobRepository } from '../services/savedJob/savedJobRepository';
 import { JobExtractorService } from '../services/savedJob/jobExtractorService';
 import { SavedJobRecord } from '../types/savedJob';
+import { answerService } from '../services/answerService';
+import { projectService } from '../services/projectService';
 
 export class MessageRouter {
   static init(): void {
@@ -129,15 +131,17 @@ export class MessageRouter {
       case 'GET_USER_PROFILE': {
         try {
           profileService.clearCache();
-          const [profile, edu, exp, skills] = await Promise.all([
+          const [profile, edu, exp, skills, answers, projects] = await Promise.all([
             profileService.getProfile(),
             profileService.getEducation(),
             profileService.getExperience(),
             profileService.getSkills(),
+            answerService.getAnswers(),
+            projectService.getProjects(),
           ]);
           return {
             success: true,
-            data: { profile, edu, exp, skills },
+            data: { profile, edu, exp, skills, answers, projects },
           };
         } catch (err) {
           console.warn('[happlied Background] GET_USER_PROFILE failed:', err);
@@ -162,12 +166,23 @@ export class MessageRouter {
           const payload = (message as { type: 'RECORD_APPLICATION'; data: { companyName?: string; jobTitle?: string; jobUrl?: string; platform?: string } }).data;
           const now = new Date();
           const targetUrl = payload?.jobUrl || (await TabManager.getActiveTab())?.url || '';
+          const candidateJobTitle = (payload?.jobTitle || '').trim();
+
+          // Guard against recording authentication / login pages or invalid page titles as job applications
+          if (
+            applicationService.isAuthOrLoginPage(targetUrl, candidateJobTitle) ||
+            applicationService.isInvalidJobTitle(candidateJobTitle)
+          ) {
+            console.info(`[happlied Tracker] Ignored non-job submission (auth/login or invalid title): "${candidateJobTitle}" on ${targetUrl}`);
+            return { success: false, error: 'Filtered out non-job application URL or title' };
+          }
+
           const detectedPlatform = payload?.platform || applicationService.detectPlatformFromUrl(targetUrl);
 
           const newApp: ApplicationRecord = {
             id: `app_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
             companyName: payload?.companyName || 'Company',
-            jobTitle: payload?.jobTitle || 'Role',
+            jobTitle: candidateJobTitle || 'Role',
             jobUrl: targetUrl,
             platform: detectedPlatform,
             applicationDate: now.toISOString().split('T')[0],
@@ -176,8 +191,8 @@ export class MessageRouter {
             createdAt: now.toISOString(),
             updatedAt: now.toISOString(),
           };
-          await applicationService.saveApplication(newApp);
-          return { success: true, data: newApp };
+          const saved = await applicationService.saveApplication(newApp);
+          return { success: true, data: saved };
         } catch (err) {
           return { success: false, error: (err as Error).message };
         }

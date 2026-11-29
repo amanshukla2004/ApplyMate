@@ -3,6 +3,8 @@ import { TabManager } from './tabManager';
 import { profileService } from '../services/profileService';
 import { savedJobRepository } from '../services/savedJob/savedJobRepository';
 import { JobExtractorService } from '../services/savedJob/jobExtractorService';
+import { answerService } from '../services/answerService';
+import { projectService } from '../services/projectService';
 
 // Initialize background message routing
 MessageRouter.init();
@@ -64,13 +66,15 @@ if (chrome.commands && chrome.commands.onCommand) {
           await TabManager.ensureContentScriptInjected(tab.id);
           let profilePayload: any = undefined;
           try {
-            const [profile, edu, exp, skills] = await Promise.all([
+            const [profile, edu, exp, skills, answers, projects] = await Promise.all([
               profileService.getProfile(),
               profileService.getEducation(),
               profileService.getExperience(),
               profileService.getSkills(),
+              answerService.getAnswers(),
+              projectService.getProjects(),
             ]);
-            profilePayload = { profile, edu, exp, skills };
+            profilePayload = { profile, edu, exp, skills, answers, projects };
           } catch (profileErr) {
             console.warn('[happlied] Failed to pre-fetch profile for shortcut:', profileErr);
           }

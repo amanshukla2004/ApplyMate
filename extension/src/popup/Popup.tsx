@@ -14,7 +14,8 @@ import { profileService } from '../services/profileService';
 import { resumeService } from '../services/resumeService';
 import { applicationService } from '../services/applicationService';
 import { projectService } from '../services/projectService';
-import { UserProfile, EducationRecord, ExperienceRecord, SkillItem } from '../types/profile';
+import { answerService } from '../services/answerService';
+import { UserProfile, EducationRecord, ExperienceRecord, SkillItem, ProjectRecord, SavedAnswer } from '../types/profile';
 
 export const Popup: React.FC = () => {
   const { isDarkMode, toggleTheme } = useTheme();
@@ -33,6 +34,8 @@ export const Popup: React.FC = () => {
     edu: EducationRecord[];
     exp: ExperienceRecord[];
     skills: SkillItem[];
+    projects?: ProjectRecord[];
+    answers?: SavedAnswer[];
   } | null>(null);
 
   // Quick Save Job state
@@ -45,13 +48,14 @@ export const Popup: React.FC = () => {
 
     async function loadData() {
       try {
-        const [profile, education, experience, skills, resumes, projects] = await Promise.all([
+        const [profile, education, experience, skills, resumes, projects, answers] = await Promise.all([
           profileService.getProfile(),
           profileService.getEducation(),
           profileService.getExperience(),
           profileService.getSkills(),
           resumeService.getResumes(),
           projectService.getProjects(),
+          answerService.getAnswers(),
         ]);
 
         let certCount = 0;
@@ -85,7 +89,14 @@ export const Popup: React.FC = () => {
           certCount
         );
         setReadiness(score);
-        setProfilePayload({ profile, edu: education, exp: experience, skills });
+        setProfilePayload({
+          profile,
+          edu: education,
+          exp: experience,
+          skills,
+          projects,
+          answers,
+        });
 
         if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.query) {
           chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {

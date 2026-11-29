@@ -84,6 +84,8 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   const [liveUrl, setLiveUrl] = useState('');
   const [githubUrl, setGithubUrl] = useState('');
   const [techStack, setTechStack] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [shortDescription, setShortDescription] = useState('');
 
   const openAdd = () => {
@@ -92,6 +94,8 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
     setLiveUrl('');
     setGithubUrl('');
     setTechStack('');
+    setStartDate('');
+    setEndDate('');
     setShortDescription('');
     setFormError('');
     setModalOpen(true);
@@ -103,6 +107,8 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
     setLiveUrl(proj.liveUrl || '');
     setGithubUrl(proj.githubUrl || '');
     setTechStack((proj.technologies || []).join(', '));
+    setStartDate(proj.startDate || '');
+    setEndDate(proj.endDate || '');
     setShortDescription(getProjectDescription(proj));
     setFormError('');
     setModalOpen(true);
@@ -130,6 +136,8 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
       liveUrl: liveUrl.trim(),
       githubUrl: githubUrl.trim(),
       technologies: techArray,
+      startDate: startDate.trim(),
+      endDate: endDate.trim(),
       shortDescription: firstBullet,
       detailedDescription: descTrimmed,
     };
@@ -158,7 +166,24 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
 
             return (
               <Card key={proj.id}>
-                <h3 style={{ fontSize: '18px' }}>{proj.name}</h3>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
+                  <h3 style={{ fontSize: '18px', margin: 0 }}>{proj.name}</h3>
+                  {(proj.startDate || proj.endDate) && (
+                    <span
+                      style={{
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        color: 'var(--muted)',
+                        background: 'var(--hover)',
+                        padding: '2px 8px',
+                        borderRadius: '6px',
+                        border: '1px solid var(--border)',
+                      }}
+                    >
+                      📅 {proj.startDate} {proj.startDate && proj.endDate ? '–' : ''} {proj.endDate}
+                    </span>
+                  )}
+                </div>
 
                 <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', margin: '4px 0 6px 0' }}>
                   {proj.liveUrl && (
@@ -270,6 +295,31 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                 value={techStack}
                 onChange={(e) => setTechStack(e.target.value)}
               />
+            </div>
+            <div>
+              <label className="f">Duration (Date Range)</label>
+              <div className="grid2" style={{ gap: '10px' }}>
+                <div>
+                  <input
+                    className="in"
+                    id="pr-sd"
+                    placeholder="Start date (e.g. Feb 2026)"
+                    aria-label="Start Date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <input
+                    className="in"
+                    id="pr-ed"
+                    placeholder="End date (e.g. Mar 2026 or Present)"
+                    aria-label="End Date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                  />
+                </div>
+              </div>
             </div>
             <div>
               <label className="f" htmlFor="pr-d">Description & bullet points</label>

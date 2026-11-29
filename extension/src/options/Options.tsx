@@ -323,8 +323,9 @@ export const Options: React.FC = () => {
   const handlePhoneNumberChange = (val: string) => {
     setPhoneNumberOnly(val);
     if (!profile) return;
-    if (val && !/^\d{10}$/.test(val.replace(/\s+/g, ''))) {
-      setPhoneError('Enter a 10-digit phone number.');
+    const digitsOnly = val.replace(/\D/g, '');
+    if (val && (digitsOnly.length < 7 || digitsOnly.length > 15)) {
+      setPhoneError('Enter a valid phone number (7-15 digits).');
     } else {
       setPhoneError('');
     }

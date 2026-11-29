@@ -292,4 +292,89 @@ describe('Contextual RAG & Intelligent ATS Question Answering', () => {
     expect(res.answer).not.toContain('stateless.');
     expect(res.confidence).toBeGreaterThanOrEqual(0.92);
   });
+
+  it('semantically ranks candidate projects based on technologies and question tokens', async () => {
+    // Question specifically asks about Rust and WebAssembly
+    const res = await aiService.generateAnswer(
+      'Describe a project where you built tools using Rust and WebAssembly AST parsing.',
+      mockProfile,
+      mockProjects,
+      mockExperience,
+      mockEducation
+    );
+
+    // It should choose proj-2 (Graphite AI Copilot) over proj-1 because of tech stack match
+    expect(res.answer).toContain('Graphite AI Copilot');
+    expect(res.answer).toContain('Rust');
+    expect(res.answer).not.toContain('Agentic Blog Generation SaaS');
+  });
+
+  it('extracts dynamic metrics and avoids hardcoding 47 endpoints when project has no numbers', async () => {
+    const projectWithoutMetrics: ProjectRecord[] = [
+      {
+        id: 'proj-no-nums',
+        name: 'Portfolio Engine',
+        shortDescription: 'Designed and deployed responsive static site generator with microservice hooks',
+        detailedDescription: 'Focused on developer productivity and zero build pipeline failures.',
+        technologies: ['React', 'TypeScript'],
+      },
+    ];
+
+    const res = await aiService.generateAnswer(
+      'What was the numerical impact and problem solved in your project?',
+      mockProfile,
+      projectWithoutMetrics,
+      mockExperience,
+      mockEducation
+    );
+
+    expect(res.answer).toContain('Portfolio Engine');
+    // Critical: It should NEVER hallucinate 47 endpoints or invented numbers
+    expect(res.answer).not.toContain('47 system-critical API endpoints');
+    expect(res.answer).not.toContain('47');
+    expect(res.answer).toContain('Numerical Impact:');
+  });
+
+  it('analyzes job descriptions with expanded 160+ taxonomy, detects missing keywords, and produces tailoring advice', async () => {
+    const jdText = `
+      We are looking for a Senior Backend Engineer.
+      Requirements:
+      - Strong experience with Kafka, Redis, and PostgreSQL
+      - Hands-on experience with LangGraph or modern AI orchestration
+      - Infrastructure experience with Kubernetes (k8s) and Terraform
+      - Experience writing unit tests with Vitest or PyTest
+    `;
+
+    const userSkills = ['Redis', 'PostgreSQL', 'LangGraph', 'TypeScript', 'Vitest'];
+
+    const analysis = await aiService.analyzeJobDescription(jdText, userSkills);
+
+    // Should detect required skills from our comprehensive taxonomy
+    expect(analysis.requiredSkills).toContain('kafka');
+    expect(analysis.requiredSkills).toContain('redis');
+    expect(analysis.requiredSkills).toContain('postgresql');
+    expect(analysis.requiredSkills).toContain('langgraph');
+    expect(analysis.requiredSkills).toContain('kubernetes');
+    expect(analysis.requiredSkills).toContain('terraform');
+    expect(analysis.requiredSkills).toContain('vitest');
+
+    // Matched skills check
+    expect(analysis.matchedSkills).toContain('redis');
+    expect(analysis.matchedSkills).toContain('postgresql');
+    expect(analysis.matchedSkills).toContain('langgraph');
+
+    // Missing skills check
+    expect(analysis.missingSkills).toContain('kafka');
+    expect(analysis.missingSkills).toContain('kubernetes');
+    expect(analysis.missingSkills).toContain('terraform');
+
+    // High-priority recommended keywords & tailoring advice
+    expect(analysis.recommendedKeywords).toBeDefined();
+    expect(analysis.recommendedKeywords!.length).toBeGreaterThan(0);
+    expect(analysis.recommendedKeywords).toContain('kafka');
+
+    expect(analysis.tailoringAdvice).toBeDefined();
+    expect(analysis.tailoringAdvice!.length).toBeGreaterThan(0);
+    expect(analysis.tailoringAdvice!.some((a) => a.includes('ATS Keyword Gap'))).toBe(true);
+  });
 });

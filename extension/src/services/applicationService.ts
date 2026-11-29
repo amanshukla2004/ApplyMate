@@ -21,8 +21,129 @@ export class ApplicationService {
     return indexedDBClient.getById<ApplicationRecord>(STORES.APPLICATIONS, id);
   }
 
+  isAuthOrLoginPage(url: string, title?: string): boolean {
+    const u = (url || '').toLowerCase();
+    const t = (title || '').toLowerCase().trim();
+
+    // 1. Auth URL patterns
+    const authUrlPatterns = [
+      /\/login(?:\/|\?|#|$)/,
+      /\/signin(?:\/|\?|#|$)/,
+      /\/sign-in(?:\/|\?|#|$)/,
+      /\/auth(?:\/|\?|#|$)/,
+      /\/oauth(?:\/|\?|#|$)/,
+      /\/sso(?:\/|\?|#|$)/,
+      /\/session(?:\/|\?|#|$)/,
+      /\/password(?:\/|\?|#|$)/,
+      /\/checkpoint(?:\/|\?|#|$)/,
+      /\/authenticate(?:\/|\?|#|$)/,
+      /\/register(?:\/|\?|#|$)/,
+      /\/signup(?:\/|\?|#|$)/,
+      /\/sign-up(?:\/|\?|#|$)/,
+      /\/accounts\/login/i,
+      /\/user\/login/i,
+    ];
+
+    if (authUrlPatterns.some((pattern) => pattern.test(u))) {
+      return true;
+    }
+
+    // 2. Auth title keywords
+    const authTitleKeywords = [
+      'sign in',
+      'log in',
+      'login',
+      'signin',
+      'authentication',
+      'reset password',
+      'forgot password',
+      'create account',
+      'register',
+      'sign up',
+      'one-time password',
+      'two-factor',
+    ];
+
+    if (authTitleKeywords.some((kw) => t.includes(kw))) {
+      return true;
+    }
+
+    return false;
+  }
+
+  isInvalidJobTitle(title: string): boolean {
+    const t = (title || '').toLowerCase().trim();
+    if (!t || t.length < 2) return true;
+
+    // Words that clearly describe auth or non-job utility pages
+    const invalidPrefixes = [
+      /^sign in/i,
+      /^log in/i,
+      /^login/i,
+      /^signin/i,
+      /^auth/i,
+      /^register/i,
+      /^signup/i,
+      /^reset password/i,
+      /^forgot password/i,
+      /^welcome/i,
+      /^home/i,
+      /^dashboard/i,
+      /^untitled/i,
+      /^portal/i,
+      /^verify/i,
+      /^checkout/i,
+      /^search/i,
+      /^error/i,
+      /^404/i,
+      /^page not found/i,
+    ];
+
+    return invalidPrefixes.some((p) => p.test(t));
+  }
+
+  async findDuplicate(companyName: string, jobTitle: string, jobUrl?: string): Promise<ApplicationRecord | null> {
+    const records = await this.getApplications();
+    const cleanComp = (companyName || '').toLowerCase().trim();
+    const cleanRole = (jobTitle || '').toLowerCase().trim();
+    const cleanUrl = (jobUrl || '').split('?')[0].replace(/\/+$/, '').toLowerCase().trim();
+
+    for (const rec of records) {
+      const recUrl = (rec.jobUrl || '').split('?')[0].replace(/\/+$/, '').toLowerCase().trim();
+
+      // Same URL match
+      if (cleanUrl && recUrl && cleanUrl === recUrl) {
+        return rec;
+      }
+
+      // Same company + role within recent timeframe (7 days)
+      if (
+        rec.companyName.toLowerCase().trim() === cleanComp &&
+        rec.jobTitle.toLowerCase().trim() === cleanRole
+      ) {
+        return rec;
+      }
+    }
+
+    return null;
+  }
+
   async saveApplication(app: ApplicationRecord): Promise<ApplicationRecord> {
+    // If an application with same URL or company+role already exists, update instead of duplicating
+    const existing = await this.findDuplicate(app.companyName, app.jobTitle, app.jobUrl);
     const now = new Date().toISOString();
+
+    if (existing && existing.id !== app.id) {
+      const merged: ApplicationRecord = {
+        ...existing,
+        ...app,
+        id: existing.id,
+        createdAt: existing.createdAt || now,
+        updatedAt: now,
+      };
+      return indexedDBClient.put(STORES.APPLICATIONS, merged);
+    }
+
     const updated: ApplicationRecord = {
       ...app,
       updatedAt: now,

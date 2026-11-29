@@ -1,6 +1,7 @@
 import React from 'react';
 import { Card } from '../../components/ui/Card';
 import { PersonalInfo } from '../../types/profile';
+import { GLOBAL_COUNTRIES } from '../../data/countries';
 
 export interface PersonalViewProps {
   personal: PersonalInfo;
@@ -70,7 +71,7 @@ export const PersonalView: React.FC<PersonalViewProps> = ({
               style={getHighlightStyle(personal.firstName)}
               value={personal.firstName || ''}
               onChange={(e) => onChange('firstName', e.target.value)}
-              placeholder="e.g. Aman"
+              placeholder="e.g. Alex"
             />
           </div>
 
@@ -87,7 +88,7 @@ export const PersonalView: React.FC<PersonalViewProps> = ({
               style={getHighlightStyle(personal.lastName)}
               value={personal.lastName || ''}
               onChange={(e) => onChange('lastName', e.target.value)}
-              placeholder="e.g. Shukla"
+              placeholder="e.g. Morgan"
             />
           </div>
 
@@ -120,17 +121,16 @@ export const PersonalView: React.FC<PersonalViewProps> = ({
             <div className="vrow">
               <select
                 className="in"
-                style={{ width: '90px', flex: 'none' }}
-                aria-label="Country code"
+                style={{ width: '135px', flex: 'none' }}
+                aria-label="Country calling code"
                 value={phoneCountryCode}
                 onChange={(e) => onCountryCodeChange(e.target.value)}
               >
-                <option value="+91">+91 (IN)</option>
-                <option value="+1">+1 (US)</option>
-                <option value="+44">+44 (UK)</option>
-                <option value="+49">+49 (DE)</option>
-                <option value="+61">+61 (AU)</option>
-                <option value="+65">+65 (SG)</option>
+                {GLOBAL_COUNTRIES.map((c) => (
+                  <option key={`${c.code}-${c.dialCode}`} value={c.dialCode}>
+                    {c.flag ? `${c.flag} ` : ''}{c.dialCode} ({c.code}) - {c.name}
+                  </option>
+                ))}
               </select>
               <input
                 className="in"
@@ -138,13 +138,13 @@ export const PersonalView: React.FC<PersonalViewProps> = ({
                 style={getHighlightStyle(phoneNumberOnly)}
                 value={phoneNumberOnly}
                 onChange={(e) => onPhoneNumberChange(e.target.value)}
-                placeholder="7983163187"
+                placeholder="e.g. 9876543210 or 4155552671"
               />
             </div>
             {phoneError ? (
               <p className="hint err" role="alert">{phoneError}</p>
             ) : (
-              <p className="hint">10 digits without spaces or dashes</p>
+              <p className="hint">National phone number without spaces or dashes</p>
             )}
           </div>
 

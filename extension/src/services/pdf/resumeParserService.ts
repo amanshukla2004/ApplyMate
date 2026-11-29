@@ -18,6 +18,111 @@ export interface ParsedResumeData {
   rawTextSummary: string;
 }
 
+interface TechEntry {
+  display: string;
+  aliases: string[];
+}
+
+export const KNOWN_TECH_DICTIONARY: TechEntry[] = [
+  // Languages
+  { display: 'TypeScript', aliases: ['typescript', 'ts'] },
+  { display: 'JavaScript', aliases: ['javascript', 'js', 'es6'] },
+  { display: 'Python', aliases: ['python', 'python3', 'py'] },
+  { display: 'Java', aliases: ['java'] },
+  { display: 'Go', aliases: ['golang', 'go'] },
+  { display: 'Rust', aliases: ['rust'] },
+  { display: 'C++', aliases: ['c++', 'cpp'] },
+  { display: 'C#', aliases: ['c#', 'csharp', '.net'] },
+  { display: 'PHP', aliases: ['php'] },
+  { display: 'Ruby', aliases: ['ruby', 'ruby on rails', 'rails'] },
+  { display: 'Kotlin', aliases: ['kotlin'] },
+  { display: 'Swift', aliases: ['swift'] },
+  { display: 'SQL', aliases: ['sql'] },
+  { display: 'HTML/CSS', aliases: ['html', 'css', 'html5', 'css3'] },
+  { display: 'WebAssembly', aliases: ['webassembly', 'wasm'] },
+
+  // Frontend & UI
+  { display: 'React', aliases: ['react', 'react.js', 'reactjs'] },
+  { display: 'Next.js', aliases: ['next.js', 'nextjs', 'next'] },
+  { display: 'Vue', aliases: ['vue', 'vue.js', 'vuejs'] },
+  { display: 'Angular', aliases: ['angular', 'angularjs'] },
+  { display: 'Svelte', aliases: ['svelte', 'sveltekit'] },
+  { display: 'Tailwind CSS', aliases: ['tailwind', 'tailwindcss', 'tailwind css'] },
+  { display: 'Bootstrap', aliases: ['bootstrap'] },
+  { display: 'Redux', aliases: ['redux', 'redux toolkit'] },
+  { display: 'Zustand', aliases: ['zustand'] },
+  { display: 'Vite', aliases: ['vite'] },
+  { display: 'Webpack', aliases: ['webpack'] },
+
+  // Backend & APIs
+  { display: 'Spring Boot', aliases: ['spring boot', 'spring-boot', 'spring framework', 'spring data jpa', 'spring data'] },
+  { display: 'Spring Security', aliases: ['spring security'] },
+  { display: 'Node.js', aliases: ['node.js', 'nodejs', 'node'] },
+  { display: 'Express', aliases: ['express', 'express.js', 'expressjs'] },
+  { display: 'NestJS', aliases: ['nestjs', 'nest.js'] },
+  { display: 'FastAPI', aliases: ['fastapi'] },
+  { display: 'Django', aliases: ['django'] },
+  { display: 'Flask', aliases: ['flask'] },
+  { display: 'GraphQL', aliases: ['graphql', 'apollo'] },
+  { display: 'REST APIs', aliases: ['rest api', 'rest apis', 'restful', 'restful apis', 'rest endpoints', 'api endpoints', 'api endpoint'] },
+  { display: 'WebSockets', aliases: ['websockets', 'websocket'] },
+  { display: 'gRPC', aliases: ['grpc'] },
+  { display: 'Microservices', aliases: ['microservices', 'microservice'] },
+
+  // Databases & Caching
+  { display: 'PostgreSQL', aliases: ['postgresql', 'postgres', 'psql'] },
+  { display: 'MySQL', aliases: ['mysql'] },
+  { display: 'MongoDB', aliases: ['mongodb', 'mongo'] },
+  { display: 'Redis', aliases: ['redis'] },
+  { display: 'Elasticsearch', aliases: ['elasticsearch'] },
+  { display: 'DynamoDB', aliases: ['dynamodb'] },
+  { display: 'Cassandra', aliases: ['cassandra'] },
+  { display: 'SQLite', aliases: ['sqlite', 'sqlite3'] },
+  { display: 'Supabase', aliases: ['supabase'] },
+  { display: 'Firebase', aliases: ['firebase', 'firestore'] },
+  { display: 'Prisma', aliases: ['prisma', 'prisma orm'] },
+
+  // Cloud & DevOps
+  { display: 'Docker', aliases: ['docker', 'containerization'] },
+  { display: 'Kubernetes', aliases: ['kubernetes', 'k8s'] },
+  { display: 'AWS', aliases: ['aws', 'amazon web services', 's3', 'ec2', 'lambda'] },
+  { display: 'GCP', aliases: ['gcp', 'google cloud'] },
+  { display: 'Azure', aliases: ['azure'] },
+  { display: 'Kafka', aliases: ['kafka', 'apache kafka'] },
+  { display: 'RabbitMQ', aliases: ['rabbitmq'] },
+  { display: 'CI/CD', aliases: ['ci/cd', 'github actions', 'jenkins', 'gitlab ci'] },
+  { display: 'Terraform', aliases: ['terraform'] },
+  { display: 'Linux', aliases: ['linux', 'bash', 'unix'] },
+  { display: 'Nginx', aliases: ['nginx'] },
+  { display: 'Vercel', aliases: ['vercel'] },
+  { display: 'Render', aliases: ['render', 'onrender'] },
+
+  // AI, LLM & Data
+  { display: 'LangGraph', aliases: ['langgraph'] },
+  { display: 'LangChain', aliases: ['langchain'] },
+  { display: 'RAG', aliases: ['rag', 'retrieval-augmented generation'] },
+  { display: 'PyTorch', aliases: ['pytorch'] },
+  { display: 'TensorFlow', aliases: ['tensorflow'] },
+  { display: 'Streamlit', aliases: ['streamlit'] },
+  { display: 'ChromaDB', aliases: ['chromadb', 'chroma'] },
+  { display: 'Pinecone', aliases: ['pinecone'] },
+  { display: 'Vector DB', aliases: ['vector database', 'vector db', 'faiss'] },
+  { display: 'HuggingFace', aliases: ['huggingface', 'hugging face'] },
+  { display: 'Pandas', aliases: ['pandas'] },
+  { display: 'NumPy', aliases: ['numpy'] },
+
+  // Auth, Integrations & Tooling
+  { display: 'Stripe SDK', aliases: ['stripe sdk', 'stripe api', 'stripe'] },
+  { display: 'JWT', aliases: ['jwt', 'json web tokens', 'json web token'] },
+  { display: 'Git', aliases: ['git', 'github', 'gitlab'] },
+  { display: 'Postman', aliases: ['postman'] },
+  { display: 'Jest', aliases: ['jest'] },
+  { display: 'Vitest', aliases: ['vitest'] },
+  { display: 'Cypress', aliases: ['cypress'] },
+  { display: 'Playwright', aliases: ['playwright'] },
+  { display: 'Maven', aliases: ['maven'] },
+];
+
 export class ResumeParserService {
   /**
    * Parses resume text into structured profile data using heuristics.
@@ -64,12 +169,12 @@ export class ResumeParserService {
   }
 
   private static extractPhone(text: string): string {
-    // Matches formats: +91-7983163187, +1-234-567-8901, (123) 456-7890, +91 9876543210
+    // Matches formats: +1-234-567-8901, (123) 456-7890, +91 9876543210
     const match = text.match(/(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4,5}/);
     if (!match) return '';
 
     let clean = match[0].trim();
-    // Normalize format e.g. +91 7983163187
+    // Normalize format e.g. +91 9876543210
     if (clean.startsWith('+91-')) {
       clean = '+91 ' + clean.slice(4);
     } else if (clean.startsWith('+1-')) {
@@ -129,7 +234,7 @@ export class ResumeParserService {
         if (/developer|engineer|designer|manager|architect|consultant|analyst|student/i.test(candidate)) continue;
 
         const words = candidate.split(/\s+/);
-        // Standard name: 2 to 4 capitalized words (e.g. "Aman Shukla")
+        // Standard name: 2 to 4 capitalized words (e.g. "Alex Morgan")
         if (words.length >= 2 && words.length <= 4 && words.every((w) => /^[A-Z][a-zA-Z.'-]*$/.test(w))) {
           fullName = words.join(' ');
           break;
@@ -138,7 +243,7 @@ export class ResumeParserService {
       if (fullName) break;
     }
 
-    // Fallback: extract name prefix from email (e.g. work.amanshukla2004@gmail.com -> Aman Shukla)
+    // Fallback: extract name prefix from email (e.g. work.alexmorgan@gmail.com -> Alex Morgan)
     if (!fullName && email) {
       let localPart = email.split('@')[0];
       // Strip common email prefixes like work., official., career., contact.
@@ -212,7 +317,7 @@ export class ResumeParserService {
         const locMatches = Array.from(line.matchAll(/([A-Z][a-zA-Z\s]+),\s*(India|USA|United States|Canada|UK|United Kingdom|Germany)/gi));
         for (const m of locMatches) {
           const rawCity = m[1].trim();
-          // Extract only the trailing city token (e.g. "JSS Academy of Technical Education Noida" -> "Noida")
+          // Extract only the trailing city token (e.g. "University of California Berkeley" -> "Berkeley")
           const cityToken = rawCity.split(/\s+/).pop() || rawCity;
           if (!techBlacklist.has(cityToken.toLowerCase()) && cityToken.length > 2) {
             address.city = cityToken;
@@ -264,7 +369,7 @@ export class ResumeParserService {
         institution = line
           .split(/[-–—|,]/)[0]
           .replace(/^(education|academics):?\s*/i, '')
-          .replace(/\s+(Noida|Delhi|Bangalore|Kashipur|India|USA).*$/i, '')
+          .replace(/\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\s*,?\s*(?:India|USA|UK|Canada|Germany|Australia|France)).*$/i, '')
           .trim();
       }
 
@@ -327,6 +432,79 @@ export class ResumeParserService {
   // Projects Extraction
   // --------------------------------------------------------------------------
 
+  /**
+   * Matches a token against known technology aliases, returning canonical display name if found.
+   */
+  static matchKnownTechnology(token: string): string | null {
+    const clean = token.toLowerCase().trim();
+    if (!clean || clean.length < 2) return null;
+
+    for (const item of KNOWN_TECH_DICTIONARY) {
+      for (const alias of item.aliases) {
+        if (clean === alias || clean === alias.replace(/[^a-z0-9]/g, '')) {
+          return item.display;
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Scans arbitrary text using boundary-safe regexes to find all mentioned technologies.
+   */
+  static scanTechnologiesFromText(text: string): string[] {
+    if (!text || !text.trim()) return [];
+    const textLower = text.toLowerCase();
+    const results: string[] = [];
+
+    for (const item of KNOWN_TECH_DICTIONARY) {
+      const isPresent = item.aliases.some((alias) => {
+        const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        // Boundary check preventing false positives (e.g. 'c' in 'code' or 'go' in 'good')
+        const regex = new RegExp(`(?:^|[^a-zA-Z0-9_#+])${escaped}(?:$|[^a-zA-Z0-9_#+])`, 'i');
+        return regex.test(textLower);
+      });
+
+      if (isPresent && !results.includes(item.display)) {
+        results.push(item.display);
+      }
+    }
+
+    return results;
+  }
+
+  /**
+   * Extracts date range (e.g. "Feb 2026 - Mar 2026", "2023 - 2024", "01/2024 - Present") from a string.
+   */
+  static extractDateRange(text: string): { startDate: string; endDate: string } | null {
+    if (!text || !text.trim()) return null;
+
+    const months = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+    const singleDate = `(?:${months}\\.?\\s*(?:(?:19|20)\\d{2})|\\b\\d{1,2}\\/(?:19|20)\\d{2}|\\b(?:19|20)\\d{2}\\b)`;
+    const endMarker = `(?:${singleDate}|present|current|ongoing)`;
+
+    const rangeRegex = new RegExp(`(${singleDate})\\s*(?:[-–—to/]|\\s+to\\s+)\\s*(${endMarker})`, 'i');
+    const match = text.match(rangeRegex);
+    if (match) {
+      return {
+        startDate: match[1].trim(),
+        endDate: match[2].trim(),
+      };
+    }
+
+    // Single date fallback (e.g. "2026" or "Feb 2026")
+    const singleRegex = new RegExp(`\\b(${months}\\.?\\s*(?:(?:19|20)\\d{2})|(?:19|20)\\d{2})\\b`, 'i');
+    const singleMatch = text.match(singleRegex);
+    if (singleMatch) {
+      return {
+        startDate: singleMatch[1].trim(),
+        endDate: '',
+      };
+    }
+
+    return null;
+  }
+
   private static extractProjects(lines: string[], cleanText = ''): ProjectRecord[] {
     const projects: ProjectRecord[] = [];
     const projHeaderIdx = lines.findIndex((l) => /^(projects|academic projects|key projects)/i.test(l));
@@ -339,6 +517,7 @@ export class ResumeParserService {
 
     let currentProject: ProjectRecord | null = null;
     let currentBullets: string[] = [];
+    let currentTechSet = new Set<string>();
 
     const usedUrls = new Set<string>();
 
@@ -355,6 +534,15 @@ export class ResumeParserService {
           currentProject.keyFeatures = currentProject.detailedDescription;
         }
       }
+
+      // Extract technologies mentioned in bullets and full description
+      const fullText = `${currentProject.shortDescription} ${currentProject.detailedDescription}`;
+      const descTech = ResumeParserService.scanTechnologiesFromText(fullText);
+      for (const t of descTech) {
+        currentTechSet.add(t);
+      }
+
+      currentProject.technologies = Array.from(currentTechSet);
     };
 
     for (let i = projHeaderIdx + 1; i < lines.length; i++) {
@@ -364,85 +552,163 @@ export class ResumeParserService {
         break;
       }
 
-      // Detect project title line (e.g. "Roomly — Hotel Booking Platform | Spring Boot, PostgreSQL | GitHub | Demo Feb 2026 - Mar 2026")
+      const isBullet = /^[•\-\*–—\u2022\u2023\u25E6\u2043\u2219]|\b\d+\.\s/.test(line);
+      const isTechSubline = /^(?:tech stack|technologies|tools|built with|stack|environment):/i.test(line);
+      const isLinksLine = line.startsWith('http') || line.startsWith('[EMBEDDED_LINKS]');
+
+      const hasDelimiters =
+        line.includes('—') ||
+        line.includes(' | ') ||
+        (line.includes(' - ') && !line.match(/^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\d{4})\b/i));
+      const hasTechOrLinkKeywords =
+        /github|demo|live|app|platform|tool|system|api|web|service|saas|dashboard|agent|portal|engine|bot|clone/i.test(line) ||
+        ResumeParserService.scanTechnologiesFromText(line).length > 0;
+
       const isTitleLine =
-        (line.includes('—') || line.includes(' | ') || line.includes(' - ')) &&
-        /spring|react|python|fastapi|java|postgres|sql|langgraph|langchain|docker|node|typescript|hotel|blog|agent|platform|demo|github/i.test(line);
+        !isBullet &&
+        !isTechSubline &&
+        !isLinksLine &&
+        line.length > 3 &&
+        line.length < 150 &&
+        (hasDelimiters || hasTechOrLinkKeywords || /^[A-Z][A-Za-z0-9\s_-]+(?:\s*\(.*\))?$/.test(line.trim()));
 
       if (isTitleLine) {
         finalizeCurrentProject();
         currentBullets = [];
+        currentTechSet = new Set<string>();
 
         const parts = line.split(/[|—]/).map((p) => p.trim()).filter(Boolean);
         const rawName = parts[0];
         const name = rawName.split(/[-–]/)[0].trim();
 
-        // Extract clean technologies
-        const techPart = parts.find((p) =>
-          /spring|react|python|fastapi|java|postgres|sql|langgraph|langchain|docker|node|typescript/i.test(p)
-        );
-        let technologies: string[] = [];
-        if (techPart) {
-          const cleaned = techPart
+        // 1. Scan title line with comprehensive taxonomy
+        const titleTech = ResumeParserService.scanTechnologiesFromText(line);
+        for (const t of titleTech) {
+          currentTechSet.add(t);
+        }
+
+        // 2. Extract comma/slash separated items from parts
+        for (const p of parts.slice(1)) {
+          if (/^(github|demo|live|code|repo|link|view|\d{4})/i.test(p.trim())) continue;
+          if (ResumeParserService.extractDateRange(p)) continue;
+
+          const cleaned = p
             .replace(/\b(demo|github|git|code|live)\b/gi, '')
             .replace(/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)?\s*\d{4}\b/gi, '')
             .replace(/[{}—–|-]/g, '')
             .trim();
-          technologies = cleaned
+
+          const tokens = cleaned
             .split(/[,/]/)
             .map((t) => t.trim())
             .filter((t) => t.length > 1 && !/^(demo|github|\d+)$/i.test(t));
-        }
-        if (technologies.length === 0) {
-          technologies = ['Java', 'Spring Boot', 'PostgreSQL'];
+          for (const tok of tokens) {
+            const known = ResumeParserService.matchKnownTechnology(tok);
+            if (known) {
+              currentTechSet.add(known);
+            } else if (/^[A-Za-z0-9+#.\s]{2,25}$/.test(tok) && !/^(demo|github|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)$/i.test(tok)) {
+              currentTechSet.add(tok);
+            }
+          }
         }
 
         // Match repository and live URLs from embedded URLs
         let githubUrl = '';
         let liveUrl = '';
         const nameLower = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const nameTokens = name.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 2);
+        const lineTokens = line.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 2);
 
+        // 1. Direct match by project name or header line keywords (e.g. "hotel" matching "hotelmanagement")
         for (const u of embeddedUrls) {
           if (usedUrls.has(u)) continue;
           const uLower = u.toLowerCase();
+          const matches =
+            uLower.includes(nameLower) ||
+            nameTokens.some((t) => uLower.includes(t)) ||
+            lineTokens.some((t) => uLower.includes(t));
+
           if (uLower.includes('github.com/') && !githubUrl) {
-            if (
-              uLower.includes(nameLower) ||
-              (nameLower.includes('roomly') && (uLower.includes('airbnb') || uLower.includes('hotel'))) ||
-              (nameLower.includes('blog') && uLower.includes('blog')) ||
-              (nameLower.includes('graphite') && (uLower.includes('chatbot') || uLower.includes('graphite')))
-            ) {
+            // Project repository link has at least one path segment after username
+            const isRepo = uLower.split('github.com/')[1]?.includes('/');
+            if (matches && isRepo) {
               githubUrl = u;
               usedUrls.add(u);
             }
           }
-          if ((uLower.includes('vercel.app') || uLower.includes('render.com') || uLower.includes('streamlit.app')) && !liveUrl) {
-            if (
-              uLower.includes(nameLower) ||
-              (nameLower.includes('roomly') && uLower.includes('hotel')) ||
-              (nameLower.includes('blog') && uLower.includes('blog')) ||
-              (nameLower.includes('graphite') && (uLower.includes('graphite') || uLower.includes('streamlit')))
-            ) {
+          if ((uLower.includes('vercel.app') || uLower.includes('render.com') || uLower.includes('streamlit.app') || uLower.includes('netlify.app')) && !liveUrl) {
+            if (matches) {
               liveUrl = u;
               usedUrls.add(u);
             }
           }
         }
 
+        // 2. Sequential fallback: assign next unassigned repository or live link if line mentions "GitHub" or "Demo"
+        if (!githubUrl && /github|code|repo/i.test(line)) {
+          const nextRepo = embeddedUrls.find(
+            (u) => !usedUrls.has(u) && u.toLowerCase().includes('github.com/') && u.toLowerCase().split('github.com/')[1]?.includes('/')
+          );
+          if (nextRepo) {
+            githubUrl = nextRepo;
+            usedUrls.add(nextRepo);
+          }
+        }
+
+        if (!liveUrl && /demo|live|app|site|url/i.test(line)) {
+          const nextLive = embeddedUrls.find(
+            (u) => !usedUrls.has(u) && (u.toLowerCase().includes('vercel.app') || u.toLowerCase().includes('render.com') || u.toLowerCase().includes('streamlit.app') || u.toLowerCase().includes('netlify.app'))
+          );
+          if (nextLive) {
+            liveUrl = nextLive;
+            usedUrls.add(nextLive);
+          }
+        }
+
+        const dates = ResumeParserService.extractDateRange(line);
+
         currentProject = {
           id: `proj-parsed-${Date.now()}-${projects.length}`,
           name,
           githubUrl,
           liveUrl,
+          startDate: dates?.startDate || '',
+          endDate: dates?.endDate || '',
           shortDescription: '',
           detailedDescription: '',
-          technologies,
+          technologies: Array.from(currentTechSet),
         };
         projects.push(currentProject);
       } else if (currentProject) {
         // Skip links markers or standalone date lines
         if (line.startsWith('http') || line.startsWith('[EMBEDDED_LINKS]')) {
           continue;
+        }
+
+        // Check for dedicated Tech Subline (e.g. "Tech Stack: React, Next.js, Node.js")
+        const techMatch = line.match(/^(?:tech stack|technologies|tools|built with|stack|environment):?\s*(.+)$/i);
+        if (techMatch) {
+          const sublineTech = ResumeParserService.scanTechnologiesFromText(techMatch[1]);
+          for (const t of sublineTech) {
+            currentTechSet.add(t);
+          }
+          const items = techMatch[1].split(/[,/|•]/).map((t) => t.trim()).filter(Boolean);
+          for (const item of items) {
+            const known = ResumeParserService.matchKnownTechnology(item);
+            if (known) currentTechSet.add(known);
+            else if (item.length > 1 && item.length < 25) currentTechSet.add(item);
+          }
+          continue;
+        }
+
+        // Check if this line is a standalone date range (e.g. "Feb 2026 – Mar 2026")
+        if (!currentProject.startDate && line.length < 45) {
+          const standaloneDates = ResumeParserService.extractDateRange(line);
+          if (standaloneDates) {
+            currentProject.startDate = standaloneDates.startDate || '';
+            currentProject.endDate = standaloneDates.endDate || '';
+            continue;
+          }
         }
         if (
           line.length < 35 &&
@@ -457,12 +723,24 @@ export class ResumeParserService {
         if (isBulletStart) {
           if (cleanContent.length > 0) {
             currentBullets.push(cleanContent);
+            const bulletTech = ResumeParserService.scanTechnologiesFromText(cleanContent);
+            for (const t of bulletTech) {
+              currentTechSet.add(t);
+            }
           }
         } else if (currentBullets.length > 0) {
           // Wrapped line / continuation line of the previous bullet point in PDF extraction
           currentBullets[currentBullets.length - 1] += ' ' + line.trim();
+          const continuationTech = ResumeParserService.scanTechnologiesFromText(line.trim());
+          for (const t of continuationTech) {
+            currentTechSet.add(t);
+          }
         } else if (line.trim().length > 10) {
           currentBullets.push(line.trim());
+          const lineTech = ResumeParserService.scanTechnologiesFromText(line.trim());
+          for (const t of lineTech) {
+            currentTechSet.add(t);
+          }
         }
       }
     }
