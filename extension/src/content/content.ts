@@ -7,42 +7,100 @@ import { matchSubdivisionOption } from '../data/subdivisions';
 
 console.log('[happlied] Content script loaded on:', window.location.href);
 
+// Safe wrapper to send messages to background/runtime without uncaught promise rejections
+function safeSendMessage(message: any, callback?: (response: any) => void): void {
+  try {
+    if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.id) {
+      return;
+    }
+    chrome.runtime.sendMessage(message, (response) => {
+      // Accessing chrome.runtime.lastError marks error as handled,
+      // preventing "Uncaught (in promise) Error: Could not establish connection"
+      const err = chrome.runtime.lastError;
+      if (err) {
+        return;
+      }
+      callback?.(response);
+    });
+  } catch {
+    // Context invalidated or extension unloaded
+  }
+}
+
+function safeSendMessageAsync<T = any>(message: any): Promise<T | null> {
+  return new Promise((resolve) => {
+    try {
+      if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.id) {
+        resolve(null);
+        return;
+      }
+      chrome.runtime.sendMessage(message, (response) => {
+        if (chrome.runtime.lastError) {
+          resolve(null);
+          return;
+        }
+        resolve(response as T);
+      });
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
 // Listen for messages from background worker or side panel
 chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse) => {
+  if (!message || typeof message !== 'object') {
+    return false;
+  }
+
   if (message.type === 'PING') {
     sendResponse({ type: 'PONG', version: '1.0.0' });
-    return true;
+    return false;
   }
 
   if (message.type === 'SCAN_FORM') {
-    handleScanForm().then(sendResponse);
+    handleScanForm()
+      .then((res) => sendResponse(res))
+      .catch((err) => sendResponse({ success: false, error: err?.message || 'Failed to scan form' }));
     return true;
   }
 
   if (message.type === 'FILL_FIELDS') {
-    handleFillFields(message.values).then(sendResponse);
+    handleFillFields(message.values)
+      .then((res) => sendResponse(res))
+      .catch((err) => sendResponse({ success: false, error: err?.message || 'Failed to fill fields' }));
     return true;
   }
 
   if (message.type === 'HIGHLIGHT_FIELD') {
-    handleHighlightField(message.fieldId, message.highlight);
-    sendResponse({ success: true });
-    return true;
+    try {
+      handleHighlightField(message.fieldId, message.highlight);
+      sendResponse({ success: true });
+    } catch (err: any) {
+      sendResponse({ success: false, error: err?.message });
+    }
+    return false;
   }
 
   if (message.type === 'EXECUTE_AUTOFILL_SHORTCUT') {
-    executeAutofillFromProfile((message as any).data).then((res) => {
-      sendResponse({ success: res.filledCount > 0, ...res });
-    }).catch((err) => {
-      sendResponse({ success: false, error: err?.message });
-    });
+    executeAutofillFromProfile((message as any).data)
+      .then((res) => {
+        sendResponse({ success: res.filledCount > 0, ...res });
+      })
+      .catch((err) => {
+        sendResponse({ success: false, error: err?.message || 'Autofill failed' });
+      });
     return true;
   }
 
   if (message.type === 'SCRAPE_JOB_DESCRIPTION') {
-    const jdData = scrapeJobDescriptionFromDOM();
-    sendResponse({ success: true, data: jdData });
-    return true;
+    try {
+      const jdData = scrapeJobDescriptionFromDOM();
+      sendResponse({ success: true, data: jdData });
+    } catch (err: any) {
+      sendResponse({ success: false, error: err?.message });
+    }
+    return false;
   }
 
   return false;
@@ -422,7 +480,7 @@ async function executeAutofillFromProfile(passedProfileData?: {
     let profileData = passedProfileData;
     if (!profileData || !profileData.profile) {
       try {
-        const profileRes = await chrome.runtime.sendMessage({ type: 'GET_USER_PROFILE' });
+        const profileRes = await safeSendMessageAsync<any>({ type: 'GET_USER_PROFILE' });
         if (profileRes && profileRes.success && profileRes.data?.profile) {
           profileData = profileRes.data;
         } else {
@@ -697,7 +755,7 @@ async function executeAutofillFromProfile(passedProfileData?: {
 
 function scrapeJobDescriptionFromDOM(): { text: string; title: string; company: string } {
   const company = extractCompanyName();
-  const title = document.title.split(/[-|–•]/)[0].trim() || 'Software Engineer';
+  const title = document.title ? document.title.split(/[-|–•]/)[0].trim() : 'Job Opening';
 
   // Common job description selectors across Greenhouse, Lever, Workday, LinkedIn, Ashby, etc.
   const selectors = [
@@ -867,9 +925,10 @@ function resolveCanonicalValue(
     case 'RESUME_URL':
       return profile.links?.resumeDriveUrl || (profile.links as any)?.resumeUrl || '';
     case 'COLLEGE': {
+      const ugList = edu?.filter((e: any) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && e.institution && e.institution !== 'N/A' && e.level !== '10th' && e.level !== '12th') || [];
+      const bestUg = ugList.find((e: any) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu?.find((e: any) => e.level === 'ug') || edu?.[0];
       if (sectionIndex === 0) {
-        const ug = edu?.find((e: any) => e.level === 'ug') || edu?.find((e: any) => e.institution && e.institution !== 'N/A') || edu?.[0];
-        return ug?.institution && ug.institution !== 'N/A' ? ug.institution : '';
+        return bestUg?.institution && bestUg.institution !== 'N/A' ? bestUg.institution : '';
       }
       if (sectionIndex === 1) {
         const sec = edu?.find((e: any) => (e.level === '12th' || e.level === '10th') && e.institution && e.institution !== 'N/A');
@@ -880,9 +939,10 @@ function resolveCanonicalValue(
       return '';
     }
     case 'DEGREE': {
+      const ugList = edu?.filter((e: any) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && e.degree && e.degree !== 'N/A' && e.level !== '10th' && e.level !== '12th') || [];
+      const bestUg = ugList.find((e: any) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu?.find((e: any) => e.level === 'ug') || edu?.[0];
       if (sectionIndex === 0) {
-        const ug = edu?.find((e: any) => e.level === 'ug') || edu?.find((e: any) => e.degree && e.degree !== 'N/A') || edu?.[0];
-        return ug?.degree && ug.degree !== 'N/A' ? ug.degree : '';
+        return bestUg?.degree && bestUg.degree !== 'N/A' ? bestUg.degree : '';
       }
       if (sectionIndex === 1) {
         const sec = edu?.find((e: any) => e.level === '12th' && e.degree && e.degree !== 'N/A');
@@ -893,9 +953,10 @@ function resolveCanonicalValue(
       return '';
     }
     case 'BRANCH': {
+      const ugList = edu?.filter((e: any) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && e.branch && e.branch !== 'N/A' && e.level !== '10th' && e.level !== '12th') || [];
+      const bestUg = ugList.find((e: any) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu?.find((e: any) => e.level === 'ug') || edu?.[0];
       if (sectionIndex === 0) {
-        const ug = edu?.find((e: any) => e.level === 'ug') || edu?.find((e: any) => e.branch && e.branch !== 'N/A') || edu?.[0];
-        return ug?.fieldOfStudy || (ug?.branch && ug.branch !== 'N/A' && ug.branch !== 'General' ? ug.branch : '');
+        return bestUg?.fieldOfStudy || (bestUg?.branch && bestUg.branch !== 'N/A' && bestUg.branch !== 'General' ? bestUg.branch : '');
       }
       if (sectionIndex === 1) {
         const sec = edu?.find((e: any) => e.level === '12th');
@@ -904,9 +965,10 @@ function resolveCanonicalValue(
       return '';
     }
     case 'CGPA': {
+      const ugList = edu?.filter((e: any) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && (e.cgpa || e.percentage) && e.level !== '10th' && e.level !== '12th') || [];
+      const bestUg = ugList.find((e: any) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu?.find((e: any) => e.level === 'ug') || edu?.[0];
       if (sectionIndex === 0) {
-        const ug = edu?.find((e: any) => e.level === 'ug') || edu?.find((e: any) => (e.cgpa && e.cgpa !== 'N/A') || (e.percentage && e.percentage !== 'N/A')) || edu?.[0];
-        return ug?.gpa || (ug?.cgpa && ug.cgpa !== 'N/A' ? ug.cgpa : ug?.percentage && ug.percentage !== 'N/A' ? ug.percentage : '');
+        return bestUg?.gpa || (bestUg?.cgpa && bestUg.cgpa !== 'N/A' ? bestUg.cgpa : bestUg?.percentage && bestUg.percentage !== 'N/A' ? bestUg.percentage : '');
       }
       if (sectionIndex === 1) {
         const sec = edu?.find((e: any) => e.level === '12th');
@@ -915,9 +977,10 @@ function resolveCanonicalValue(
       return '';
     }
     case 'GRADUATION_YEAR': {
+      const ugList = edu?.filter((e: any) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && e.graduationYear && e.level !== '10th' && e.level !== '12th') || [];
+      const bestUg = ugList.find((e: any) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu?.find((e: any) => e.level === 'ug') || edu?.[0];
       if (sectionIndex === 0) {
-        const ug = edu?.find((e: any) => e.level === 'ug') || edu?.[0];
-        return ug?.endDate || (ug?.graduationYear && ug.graduationYear !== 'N/A' ? ug.graduationYear.toString() : '');
+        return bestUg?.endDate || (bestUg?.graduationYear && bestUg.graduationYear !== 'N/A' ? bestUg.graduationYear.toString() : '');
       }
       if (sectionIndex === 1) {
         const sec = edu?.find((e: any) => e.level === '12th');
@@ -928,14 +991,52 @@ function resolveCanonicalValue(
     case 'START_MONTH':
       return edu?.[0]?.startMonth || '';
     case 'START_YEAR': {
-      const ug = edu?.find((e: any) => e.level === 'ug') || edu?.[0];
-      return ug?.startYear && ug.startYear !== 'N/A' ? ug.startYear.toString() : '';
+      const ugList = edu?.filter((e: any) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && e.startYear && e.level !== '10th' && e.level !== '12th') || [];
+      const bestUg = ugList.find((e: any) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu?.find((e: any) => e.level === 'ug') || edu?.[0];
+      return bestUg?.startYear && bestUg.startYear !== 'N/A' ? bestUg.startYear.toString() : '';
     }
     case 'END_MONTH':
       return edu?.[0]?.endMonth || '';
     case 'END_YEAR': {
-      const ug = edu?.find((e: any) => e.level === 'ug') || edu?.[0];
-      return ug?.graduationYear && ug.graduationYear !== 'N/A' ? ug.graduationYear.toString() : '';
+      const ugList = edu?.filter((e: any) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && e.graduationYear && e.level !== '10th' && e.level !== '12th') || [];
+      const bestUg = ugList.find((e: any) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu?.find((e: any) => e.level === 'ug') || edu?.[0];
+      return bestUg?.graduationYear && bestUg.graduationYear !== 'N/A' ? bestUg.graduationYear.toString() : '';
+    }
+    case 'CLASS_10_PERCENTAGE': {
+      const e10 = edu?.find((e: any) => e.level === '10th');
+      return e10?.percentage || e10?.cgpa || '';
+    }
+    case 'CLASS_10_BOARD': {
+      const e10 = edu?.find((e: any) => e.level === '10th');
+      return e10?.board && e10.board !== 'N/A' ? e10.board : '';
+    }
+    case 'CLASS_10_YEAR': {
+      const e10 = edu?.find((e: any) => e.level === '10th');
+      return e10?.graduationYear && e10.graduationYear !== 'N/A' ? String(e10.graduationYear) : '';
+    }
+    case 'CLASS_10_SCHOOL': {
+      const e10 = edu?.find((e: any) => e.level === '10th');
+      return e10?.institution && e10.institution !== 'N/A' ? e10.institution : '';
+    }
+    case 'CLASS_12_PERCENTAGE': {
+      const e12 = edu?.find((e: any) => e.level === '12th');
+      return e12?.percentage || e12?.cgpa || '';
+    }
+    case 'CLASS_12_BOARD': {
+      const e12 = edu?.find((e: any) => e.level === '12th');
+      return e12?.board && e12.board !== 'N/A' ? e12.board : '';
+    }
+    case 'CLASS_12_YEAR': {
+      const e12 = edu?.find((e: any) => e.level === '12th');
+      return e12?.graduationYear && e12.graduationYear !== 'N/A' ? String(e12.graduationYear) : '';
+    }
+    case 'CLASS_12_SCHOOL': {
+      const e12 = edu?.find((e: any) => e.level === '12th');
+      return e12?.institution && e12.institution !== 'N/A' ? e12.institution : '';
+    }
+    case 'UG_ROLL_NO': {
+      const ug = edu?.find((e: any) => e.level === 'ug' && e.rollNo && e.rollNo !== 'N/A');
+      return ug?.rollNo || '';
     }
     case 'JOB_TITLE': {
       const item = exp?.[sectionIndex];
@@ -985,21 +1086,26 @@ function resolveCanonicalValue(
     case 'SKILLS':
       return skills?.map((s: any) => s.name).join(', ') || '';
     case 'WORK_AUTHORIZATION':
-      return profile.preferences?.workAuthorizationStatus || 'Authorized to work';
+      return profile.preferences?.workAuthorizationStatus || '';
     case 'VISA_SPONSORSHIP':
-      return profile.preferences?.requiresVisaSponsorship ? 'Yes' : 'No';
+      return profile.preferences?.requiresVisaSponsorship !== undefined ? (profile.preferences.requiresVisaSponsorship ? 'Yes' : 'No') : '';
     case 'RELOCATION':
-      return profile.preferences?.willingToRelocate ? 'Yes' : 'Yes';
+      return profile.preferences?.willingToRelocate !== undefined ? (profile.preferences.willingToRelocate ? 'Yes' : 'No') : '';
     case 'BACKLOGS':
-      return 'No';
+      return '';
     case 'UNIVERSITY_NOC':
-      return 'Yes';
+      return '';
     case 'INTERNSHIP_DURATION':
-      return 'Yes';
-    case 'IN_OFFICE':
-      return 'Yes';
-    case 'US_CITIZEN':
-      return 'No';
+      return '';
+    case 'IN_OFFICE': {
+      if (!profile.preferences?.workModel) return '';
+      return profile.preferences.workModel === 'Remote' ? 'No' : 'Yes';
+    }
+    case 'US_CITIZEN': {
+      const country = (profile.address?.country || '').toLowerCase().trim();
+      if (!country) return '';
+      return (country === 'united states' || country === 'usa' || country === 'us') ? 'Yes' : 'No';
+    }
     case 'CITIZENSHIP':
       return profile.address?.country || '';
     case 'FOREIGN_RESIDENCY':
@@ -1023,9 +1129,9 @@ function resolveCanonicalValue(
     case 'RACE_ETHNICITY':
       return profile.personal?.race || '';
     case 'VETERAN_STATUS':
-      return profile.preferences?.veteranStatus || 'I am not a protected veteran';
+      return profile.preferences?.veteranStatus || '';
     case 'DISABILITY_STATUS':
-      return profile.preferences?.disabilityStatus || 'No, I do not have a disability';
+      return profile.preferences?.disabilityStatus || '';
     default: {
       if (canonical && profile.links?.otherLinks) {
         const norm = canonical.toLowerCase();
@@ -1221,13 +1327,13 @@ function recordApplicationOnSubmit(targetForm?: HTMLFormElement | null) {
     lastRecordedTime = now;
     lastRecordedUrl = window.location.href;
 
-    const jobTitle = rawTitle || 'Software Engineer';
+    const jobTitle = rawTitle || (document.title ? document.title.split(/[-|–•]/)[0].trim() : '') || 'Job Application';
     const companyName = extractCompanyName();
     const platform = adapter.name
       .replace(/ (Job Board|Application Form|Application Portal|Career Portal|Easy Apply|Web Form)/gi, '')
       .trim();
 
-    chrome.runtime.sendMessage({
+    safeSendMessage({
       type: 'RECORD_APPLICATION',
       data: {
         companyName,
@@ -1248,16 +1354,41 @@ let lastWizardUrl = typeof window !== 'undefined' ? window.location.href : '';
 let lastWizardStepTitle = '';
 let wizardDebounceTimer: any = null;
 
+function detectCurrentStepIndicator(): string {
+  if (typeof document === 'undefined') return '';
+
+  try {
+    const adapter = adapterRegistry.getActiveAdapter();
+    if ((adapter as any).getCurrentStepTitle) {
+      const title = (adapter as any).getCurrentStepTitle();
+      if (title) return title;
+    }
+
+    // Google Forms Page Indicator (e.g. "Page 2 of 10")
+    const gformMatch = document.body?.innerText?.match(/Page\s+(\d+)\s+of\s+(\d+)/i);
+    if (gformMatch) {
+      return `Page ${gformMatch[1]} of ${gformMatch[2]}`;
+    }
+
+    // Workday / Generic step headers
+    const headerMatch = document.querySelector('[data-automation-id*="pageHeader"], [data-automation-id*="wizard"], [role="progressbar"]');
+    if (headerMatch) {
+      const text = (headerMatch.textContent || headerMatch.getAttribute('aria-label') || headerMatch.getAttribute('aria-valuenow') || '').trim();
+      if (text) return text.slice(0, 50);
+    }
+  } catch {
+    // ignore
+  }
+
+  return '';
+}
+
 function checkWizardStepChange() {
   clearTimeout(wizardDebounceTimer);
   wizardDebounceTimer = setTimeout(async () => {
     if (typeof window === 'undefined') return;
     const currentUrl = window.location.href;
-    const isWorkday = currentUrl.includes('myworkdayjobs.com') || currentUrl.includes('workday.com');
-    if (!isWorkday) return;
-
-    const adapter = adapterRegistry.getActiveAdapter();
-    const currentStepTitle = (adapter as any).getCurrentStepTitle ? (adapter as any).getCurrentStepTitle() : '';
+    const currentStepTitle = detectCurrentStepIndicator();
 
     if (currentUrl !== lastWizardUrl || (currentStepTitle && currentStepTitle !== lastWizardStepTitle)) {
       lastWizardUrl = currentUrl;
@@ -1266,20 +1397,20 @@ function checkWizardStepChange() {
       try {
         const scanResult = await handleScanForm();
         if (scanResult.success && scanResult.data) {
-          chrome.runtime.sendMessage({
-            type: 'WORKDAY_STEP_CHANGED',
+          safeSendMessage({
+            type: 'FORM_STEP_CHANGED',
             data: {
               ...scanResult.data,
               stepTitle: currentStepTitle,
             },
-          }).catch(() => {});
+          });
 
           if (globalToastFn && currentStepTitle && currentStepTitle !== 'Application Form') {
-            globalToastFn(`Workday Step: ${currentStepTitle} (${scanResult.data.fields.length} fields detected)`);
+            globalToastFn(`Step: ${currentStepTitle} (${scanResult.data.fields.length} fields detected)`);
           }
         }
       } catch (err) {
-        console.warn('[happlied] Workday wizard step scan error:', err);
+        console.warn('[happlied] Step change scan error:', err);
       }
     }
   }, 400);

@@ -35,7 +35,7 @@ const INITIAL_PROFILE: UserProfile = {
     preferredLocations: [],
     workModel: 'Flexible',
     willingToRelocate: false,
-    workAuthorizationStatus: 'Authorized to work',
+    workAuthorizationStatus: '',
     requiresVisaSponsorship: false,
   },
   createdAt: new Date().toISOString(),

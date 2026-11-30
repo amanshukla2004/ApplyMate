@@ -67,6 +67,7 @@ export type ExtensionMessage =
     }
   | { type: 'SCRAPE_JOB_DESCRIPTION' }
   | { type: 'WORKDAY_STEP_CHANGED'; data: { stepTitle: string; fields: DetectedField[]; website: WebsiteMetadata } }
+  | { type: 'FORM_STEP_CHANGED'; data: { stepTitle: string; fields: DetectedField[]; website: WebsiteMetadata } }
   | { type: 'RECORD_APPLICATION'; data: { companyName?: string; jobTitle?: string; jobUrl?: string; platform?: string } }
   | { type: 'SAVE_RAW_JOB'; data: { text: string } }
   | { type: 'GET_RECENT_SAVED_JOBS'; limit?: number }

@@ -156,6 +156,23 @@ export class FieldMatcher {
           }
         }
 
+        // Prevent file upload RESUME from matching URL or link fields (which must match RESUME_URL)
+        if (field === 'RESUME') {
+          if (
+            normLabel.includes('link') ||
+            normLabel.includes('url') ||
+            normLabel.includes('drive') ||
+            normLabel.includes('http') ||
+            normLabel.includes('paste') ||
+            normName.includes('link') ||
+            normName.includes('url') ||
+            normId.includes('link') ||
+            normId.includes('url')
+          ) {
+            continue;
+          }
+        }
+
         // Exact match on Name
         if (normName === normAlias) {
           score = Math.max(score, 0.90);

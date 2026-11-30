@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  PanelRight,
   LayoutDashboard,
-  Zap,
   Sparkles,
   BookmarkPlus,
   Check,
@@ -437,15 +435,6 @@ export const Popup: React.FC = () => {
           >
             <span
               style={{
-                width: '7px',
-                height: '7px',
-                borderRadius: '50%',
-                background: readiness === 100 ? '#10B981' : '#F59E0B',
-                boxShadow: readiness === 100 ? '0 0 6px #10B981' : '0 0 6px #F59E0B',
-              }}
-            />
-            <span
-              style={{
                 fontSize: '11.5px',
                 fontWeight: 700,
                 color: 'var(--text)',
@@ -570,34 +559,23 @@ export const Popup: React.FC = () => {
           onClick={triggerDirectAutofill}
           disabled={!isWebPage}
           style={{
-            background: autofillSuccess ? '#10B981' : 'var(--theme)',
+            background: isWebPage ? '#10B981' : 'var(--soft)',
             border: 'none',
             borderRadius: '9px',
             height: '36px',
-            color: 'var(--btn-t)',
+            color: isWebPage ? '#FFFFFF' : 'var(--text-secondary)',
             fontWeight: 700,
             fontSize: '12.5px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: '8px',
             cursor: isWebPage ? 'pointer' : 'not-allowed',
             opacity: isWebPage ? 1 : 0.6,
             transition: 'all 0.15s ease',
-            boxShadow: '0 2px 6px rgba(0, 0, 0, 0.1)',
+            boxShadow: isWebPage ? '0 2px 8px rgba(16, 185, 129, 0.3)' : 'none',
           }}
         >
-          {autofillSuccess ? (
-            <>
-              <Check size={15} />
-              <span>Autofill Complete!</span>
-            </>
-          ) : (
-            <>
-              <Zap size={14} style={{ color: '#FCD34D' }} />
-              <span>Autofill form now (ALT + A)</span>
-            </>
-          )}
+          <span>{autofillSuccess ? 'Autofill Complete!' : 'Autofill form now (ALT + A)'}</span>
         </button>
 
         {autofillError && (
@@ -620,11 +598,11 @@ export const Popup: React.FC = () => {
           onClick={handleSaveActiveJob}
           disabled={!isWebPage || isSavingActiveJob}
           style={{
-            background: saveActiveSuccess ? 'rgba(16, 185, 129, 0.12)' : 'var(--soft)',
-            border: saveActiveSuccess ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid var(--border)',
+            background: isWebPage ? '#10B981' : 'var(--soft)',
+            border: isWebPage ? 'none' : '1px solid var(--border)',
             borderRadius: '9px',
             height: '32px',
-            color: saveActiveSuccess ? '#10B981' : 'var(--text)',
+            color: isWebPage ? '#FFFFFF' : 'var(--text-secondary)',
             fontWeight: 600,
             fontSize: '12px',
             display: 'flex',
@@ -632,17 +610,18 @@ export const Popup: React.FC = () => {
             justifyContent: 'center',
             gap: '6px',
             cursor: isWebPage && !isSavingActiveJob ? 'pointer' : 'not-allowed',
+            boxShadow: isWebPage ? '0 2px 6px rgba(16, 185, 129, 0.25)' : 'none',
             transition: 'background 0.15s ease',
           }}
         >
           {saveActiveSuccess ? (
             <>
-              <Check size={14} style={{ color: '#10B981' }} />
-              <span style={{ fontWeight: 700, color: '#10B981' }}>Saved to List!</span>
+              <Check size={14} style={{ color: '#FFFFFF' }} />
+              <span style={{ fontWeight: 700, color: '#FFFFFF' }}>Saved to List!</span>
             </>
           ) : (
             <>
-              <BookmarkPlus size={14} style={{ color: 'var(--text-secondary)' }} />
+              <BookmarkPlus size={14} style={{ color: isWebPage ? '#FFFFFF' : 'var(--text-secondary)' }} />
               <span>{isSavingActiveJob ? 'Extracting & Saving...' : 'Save this Job'}</span>
             </>
           )}
@@ -724,15 +703,16 @@ export const Popup: React.FC = () => {
             onClick={handleQuickSaveJob}
             disabled={!jobInput.trim() || isSaving}
             style={{
-              background: 'var(--theme)',
+              background: jobInput.trim() && !isSaving ? '#10B981' : 'var(--soft)',
               border: 'none',
               borderRadius: '7px',
               padding: '5px 12px',
               fontSize: '11.5px',
               fontWeight: 700,
-              color: 'var(--btn-t)',
+              color: jobInput.trim() && !isSaving ? '#FFFFFF' : 'var(--text-secondary)',
               cursor: jobInput.trim() && !isSaving ? 'pointer' : 'not-allowed',
               opacity: jobInput.trim() && !isSaving ? 1 : 0.6,
+              boxShadow: jobInput.trim() && !isSaving ? '0 1px 4px rgba(16, 185, 129, 0.25)' : 'none',
             }}
           >
             {isSaving ? 'Saving...' : 'Save Job'}
@@ -744,19 +724,18 @@ export const Popup: React.FC = () => {
       <button
         onClick={openSidePanel}
         style={{
-          background: 'var(--theme)',
+          background: '#10B981',
           border: 'none',
           borderRadius: '10px',
           height: '38px',
-          color: 'var(--btn-t)',
+          color: '#FFFFFF',
           fontWeight: 700,
           fontSize: '13px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: '8px',
           cursor: 'pointer',
-          boxShadow: '0 3px 10px rgba(0, 0, 0, 0.15)',
+          boxShadow: '0 3px 10px rgba(16, 185, 129, 0.35)',
           transition: 'transform 0.1s ease',
         }}
         onMouseDown={(e) => {
@@ -766,7 +745,6 @@ export const Popup: React.FC = () => {
           e.currentTarget.style.transform = 'scale(1)';
         }}
       >
-        <PanelRight size={15} style={{ color: '#FCD34D' }} />
         <span>Open side panel</span>
       </button>
     </div>

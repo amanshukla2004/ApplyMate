@@ -149,7 +149,8 @@ export class MessageRouter {
         }
       }
 
-      case 'WORKDAY_STEP_CHANGED': {
+      case 'WORKDAY_STEP_CHANGED':
+      case 'FORM_STEP_CHANGED': {
         return { success: true };
       }
 

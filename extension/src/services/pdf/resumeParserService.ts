@@ -556,21 +556,31 @@ export class ResumeParserService {
       const isTechSubline = /^(?:tech stack|technologies|tools|built with|stack|environment):/i.test(line);
       const isLinksLine = line.startsWith('http') || line.startsWith('[EMBEDDED_LINKS]');
 
+      const startsWithActionVerb = /^(?:achieved|built|coordinated|created|collaborated|designed|developed|implemented|engineered|integrated|spearheaded|automated|delivered|administered|maintained|refactored|constructed|enforced|enforcing|automating|bypassing|guaranteeing|optimizing|optimized|facilitated|managed|assisted|resolved|reduced|increased|leveraged|scaled|migrated|architected)\b/i.test(line.trim());
+      const startsWithLowercase = /^[a-z]/.test(line.trim());
+      const hasSentenceEnding = /\.\s*$/.test(line.trim()) && line.length > 35;
+      const hasClauseContinuation = /,\s*(?:guaranteeing|eliminating|bypassing|enforcing|automating|enabling|ensuring|improving|reducing|increasing)\b/i.test(line);
+
+      const isBulletOrContinuation = isBullet || startsWithActionVerb || startsWithLowercase || hasSentenceEnding || hasClauseContinuation;
+
       const hasDelimiters =
         line.includes('—') ||
         line.includes(' | ') ||
         (line.includes(' - ') && !line.match(/^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\d{4})\b/i));
-      const hasTechOrLinkKeywords =
-        /github|demo|live|app|platform|tool|system|api|web|service|saas|dashboard|agent|portal|engine|bot|clone/i.test(line) ||
-        ResumeParserService.scanTechnologiesFromText(line).length > 0;
+
+      const isKnownTechOnly = Boolean(ResumeParserService.matchKnownTechnology(line.trim()));
 
       const isTitleLine =
-        !isBullet &&
+        !isBulletOrContinuation &&
         !isTechSubline &&
         !isLinksLine &&
-        line.length > 3 &&
-        line.length < 150 &&
-        (hasDelimiters || hasTechOrLinkKeywords || /^[A-Z][A-Za-z0-9\s_-]+(?:\s*\(.*\))?$/.test(line.trim()));
+        !isKnownTechOnly &&
+        line.length > 2 &&
+        line.length < 100 &&
+        (
+          (hasDelimiters && !startsWithActionVerb) ||
+          (!currentProject && /^[A-Z0-9][A-Za-z0-9\s&._-]{1,35}$/.test(line.trim()) && line.trim().split(/\s+/).length <= 4)
+        );
 
       if (isTitleLine) {
         finalizeCurrentProject();
@@ -717,7 +727,7 @@ export class ResumeParserService {
           continue;
         }
 
-        const isBulletStart = /^[•\-\*–—\u2022\u2023\u25E6\u2043\u2219]|\b\d+\.\s/.test(line);
+        const isBulletStart = /^[•\-\*–—\u2022\u2023\u25E6\u2043\u2219]|\b\d+\.\s/.test(line) || startsWithActionVerb;
         const cleanContent = line.replace(/^[•\-\*–—\u2022\u2023\u25E6\u2043\u2219\d.]+\s*/, '').trim();
 
         if (isBulletStart) {

@@ -32,7 +32,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleKeyChange = (val: string) => {
     setApiKeyInput(val);
-    onUpdateSettings({ aiApiKey: val });
+    onUpdateSettings({ aiApiKey: val, aiEnabled: Boolean(val.trim()) });
   };
 
   const handleProviderChange = (val: 'groq' | 'gemini' | 'custom') => {

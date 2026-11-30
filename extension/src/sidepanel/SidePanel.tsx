@@ -13,6 +13,7 @@ import {
   Globe,
   User,
   ShieldCheck,
+  BookmarkPlus,
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Pill } from '../components/ui/Pill';
@@ -24,6 +25,7 @@ import { profileService } from '../services/profileService';
 import { resumeService } from '../services/resumeService';
 import { answerService } from '../services/answerService';
 import { projectService } from '../services/projectService';
+import { applicationService } from '../services/applicationService';
 import { aiService, JobAnalysisResult } from '../services/ai/aiService';
 import { matchSubdivisionOption } from '../data/subdivisions';
 import {
@@ -190,7 +192,7 @@ export const SidePanel: React.FC = () => {
   useEffect(() => {
     if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
       const listener = (msg: any) => {
-        if (msg.type === 'WORKDAY_STEP_CHANGED' && msg.data) {
+        if ((msg.type === 'WORKDAY_STEP_CHANGED' || msg.type === 'FORM_STEP_CHANGED') && msg.data) {
           processFields(msg.data.fields, msg.data.website);
           if (msg.data.stepTitle) {
             setWorkdayStepTitle(msg.data.stepTitle);
@@ -495,13 +497,11 @@ export const SidePanel: React.FC = () => {
           if (matchedOpt) {
             val = matchedOpt.value || matchedOpt.label;
           }
-        } else {
-          val = f.options[0].value || f.options[0].label;
         }
       }
       values[f.id] = val;
 
-      if (f.status === 'MATCHED' || (f.options && f.options.length > 0)) {
+      if (val) {
         selected.add(f.id);
       }
     });
@@ -602,49 +602,67 @@ export const SidePanel: React.FC = () => {
         return p.links?.gfgUrl || '';
       case 'RESUME_URL':
         return p.links?.resumeDriveUrl || (p.links as any)?.resumeUrl || '';
-      case 'COLLEGE':
-        if (sectionIndex === 0) return edu[0]?.institution || '';
+      case 'COLLEGE': {
+        const ugList = edu.filter((e) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && e.institution && e.institution !== 'N/A');
+        const bestUg = ugList.find((e) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu.find((e) => e.level === 'ug') || edu[0];
+        if (sectionIndex === 0) return bestUg?.institution && bestUg.institution !== 'N/A' ? bestUg.institution : '';
         if (sectionIndex === 1) {
           const sec = edu.find((e) => (e.level === '12th' || e.level === '10th') && e.institution && e.institution !== 'N/A');
           return sec?.institution || '';
         }
         return '';
-      case 'DEGREE':
-        if (sectionIndex === 0) return edu[0]?.degree || '';
+      }
+      case 'DEGREE': {
+        const ugList = edu.filter((e) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && e.degree && e.degree !== 'N/A');
+        const bestUg = ugList.find((e) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu.find((e) => e.level === 'ug') || edu[0];
+        if (sectionIndex === 0) return bestUg?.degree && bestUg.degree !== 'N/A' ? bestUg.degree : '';
         if (sectionIndex === 1) {
           const sec = edu.find((e) => e.level === '12th' && e.degree && e.degree !== 'N/A');
           return sec?.degree || (sec ? 'High School Diploma' : '');
         }
         return '';
-      case 'BRANCH':
-        if (sectionIndex === 0) return edu[0]?.branch || '';
+      }
+      case 'BRANCH': {
+        const ugList = edu.filter((e) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && e.branch && e.branch !== 'N/A');
+        const bestUg = ugList.find((e) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu.find((e) => e.level === 'ug') || edu[0];
+        if (sectionIndex === 0) return (bestUg as any)?.fieldOfStudy || (bestUg?.branch && bestUg.branch !== 'N/A' && bestUg.branch !== 'General' ? bestUg.branch : '');
         if (sectionIndex === 1) {
           const sec = edu.find((e) => e.level === '12th');
-          return sec?.branch && sec.branch !== 'General' && sec.branch !== 'N/A' ? sec.branch : '';
+          return (sec as any)?.fieldOfStudy || (sec?.branch && sec.branch !== 'N/A' && sec.branch !== 'General' ? sec.branch : '');
         }
         return '';
+      }
       case 'SKILLS':
         return skillsList.map((s) => s.name).join(', ');
-      case 'CGPA':
-        if (sectionIndex === 0) return edu[0]?.cgpa || '';
+      case 'CGPA': {
+        const ugList = edu.filter((e) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && (e.cgpa || e.percentage));
+        const bestUg = ugList.find((e) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu.find((e) => e.level === 'ug') || edu[0];
+        if (sectionIndex === 0) return (bestUg as any)?.gpa || (bestUg?.cgpa && bestUg.cgpa !== 'N/A' ? bestUg.cgpa : bestUg?.percentage && bestUg.percentage !== 'N/A' ? bestUg.percentage : '');
         if (sectionIndex === 1) {
           const sec = edu.find((e) => e.level === '12th');
           return sec?.percentage || sec?.cgpa || '';
         }
         return '';
-      case 'GRADUATION_YEAR':
-        if (sectionIndex === 0) return edu[0]?.graduationYear?.toString() || '';
+      }
+      case 'GRADUATION_YEAR': {
+        const ugList = edu.filter((e) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && e.graduationYear);
+        const bestUg = ugList.find((e) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu.find((e) => e.level === 'ug') || edu[0];
+        if (sectionIndex === 0) return (bestUg as any)?.endDate || (bestUg?.graduationYear && bestUg.graduationYear !== 'N/A' ? bestUg.graduationYear.toString() : '');
         if (sectionIndex === 1) {
           const sec = edu.find((e) => e.level === '12th');
           return sec?.graduationYear ? sec.graduationYear.toString() : '';
         }
         return '';
+      }
       case 'START_MONTH': {
         const rec = edu[sectionIndex] || (sectionIndex === 0 ? edu[0] : null);
         return rec?.startMonth || '';
       }
       case 'START_YEAR': {
-        const rec = edu[sectionIndex] || (sectionIndex === 0 ? edu[0] : null);
+        const ugList = edu.filter((e) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && e.startYear);
+        const bestUg = ugList.find((e) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu.find((e) => e.level === 'ug') || edu[0];
+        if (sectionIndex === 0) return bestUg?.startYear && bestUg.startYear !== 'N/A' ? bestUg.startYear.toString() : '';
+        const rec = edu[sectionIndex];
         return rec?.startYear || '';
       }
       case 'END_MONTH': {
@@ -652,8 +670,47 @@ export const SidePanel: React.FC = () => {
         return rec?.endMonth || '';
       }
       case 'END_YEAR': {
-        const rec = edu[sectionIndex] || (sectionIndex === 0 ? edu[0] : null);
+        const ugList = edu.filter((e) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && e.graduationYear);
+        const bestUg = ugList.find((e) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu.find((e) => e.level === 'ug') || edu[0];
+        if (sectionIndex === 0) return bestUg?.graduationYear && bestUg.graduationYear !== 'N/A' ? bestUg.graduationYear.toString() : '';
+        const rec = edu[sectionIndex];
         return rec?.graduationYear?.toString() || '';
+      }
+      case 'CLASS_10_PERCENTAGE': {
+        const e10 = edu.find((e) => e.level === '10th');
+        return e10?.percentage || e10?.cgpa || '';
+      }
+      case 'CLASS_10_BOARD': {
+        const e10 = edu.find((e) => e.level === '10th');
+        return e10?.board && e10.board !== 'N/A' ? e10.board : '';
+      }
+      case 'CLASS_10_YEAR': {
+        const e10 = edu.find((e) => e.level === '10th');
+        return e10?.graduationYear && e10.graduationYear !== 'N/A' ? String(e10.graduationYear) : '';
+      }
+      case 'CLASS_10_SCHOOL': {
+        const e10 = edu.find((e) => e.level === '10th');
+        return e10?.institution && e10.institution !== 'N/A' ? e10.institution : '';
+      }
+      case 'CLASS_12_PERCENTAGE': {
+        const e12 = edu.find((e) => e.level === '12th');
+        return e12?.percentage || e12?.cgpa || '';
+      }
+      case 'CLASS_12_BOARD': {
+        const e12 = edu.find((e) => e.level === '12th');
+        return e12?.board && e12.board !== 'N/A' ? e12.board : '';
+      }
+      case 'CLASS_12_YEAR': {
+        const e12 = edu.find((e) => e.level === '12th');
+        return e12?.graduationYear && e12.graduationYear !== 'N/A' ? String(e12.graduationYear) : '';
+      }
+      case 'CLASS_12_SCHOOL': {
+        const e12 = edu.find((e) => e.level === '12th');
+        return e12?.institution && e12.institution !== 'N/A' ? e12.institution : '';
+      }
+      case 'UG_ROLL_NO': {
+        const ug = edu.find((e) => e.level === 'ug' && e.rollNo && e.rollNo !== 'N/A');
+        return ug?.rollNo || '';
       }
       case 'JOB_TITLE':
         return experienceList[sectionIndex]?.designation || '';
@@ -678,23 +735,28 @@ export const SidePanel: React.FC = () => {
       case 'CURRENT_CTC':
         return p.preferences.currentCompensation || '';
       case 'WORK_AUTHORIZATION':
-        return p.preferences.workAuthorizationStatus || 'Authorized';
+        return p.preferences.workAuthorizationStatus || '';
       case 'VISA_SPONSORSHIP':
-        return p.preferences.requiresVisaSponsorship ? 'Yes' : 'No';
+        return p.preferences.requiresVisaSponsorship !== undefined ? (p.preferences.requiresVisaSponsorship ? 'Yes' : 'No') : '';
       case 'RELOCATION':
-        return p.preferences.willingToRelocate ? 'Yes' : 'Yes';
+        return p.preferences.willingToRelocate !== undefined ? (p.preferences.willingToRelocate ? 'Yes' : 'No') : '';
       case 'BACKLOGS':
-        return 'No';
+        return '';
       case 'UNIVERSITY_NOC':
-        return 'Yes';
+        return '';
       case 'INTERNSHIP_DURATION':
-        return 'Yes';
-      case 'IN_OFFICE':
-        return 'Yes';
-      case 'US_CITIZEN':
-        return 'No';
+        return '';
+      case 'IN_OFFICE': {
+        if (!p.preferences.workModel) return '';
+        return p.preferences.workModel === 'Remote' ? 'No' : 'Yes';
+      }
+      case 'US_CITIZEN': {
+        const country = (p.address.country || '').toLowerCase().trim();
+        if (!country) return '';
+        return (country === 'united states' || country === 'usa' || country === 'us') ? 'Yes' : 'No';
+      }
       case 'CITIZENSHIP':
-        return p.address.country || 'India';
+        return p.address.country || '';
       case 'FOREIGN_RESIDENCY':
         return 'None';
       case 'FOREIGN_RESIDENCY_NON_CITIZEN':
@@ -710,9 +772,9 @@ export const SidePanel: React.FC = () => {
       case 'RACE_ETHNICITY':
         return p.personal.race || '';
       case 'VETERAN_STATUS':
-        return p.preferences.veteranStatus || 'I am not a protected veteran';
+        return p.preferences.veteranStatus || '';
       case 'DISABILITY_STATUS':
-        return p.preferences.disabilityStatus || 'No, I do not have a disability';
+        return p.preferences.disabilityStatus || '';
       default:
         return '';
     }
@@ -805,6 +867,70 @@ export const SidePanel: React.FC = () => {
     setTimeout(() => setCopiedKey(null), 1800);
   };
 
+  const [isSavingJob, setIsSavingJob] = useState(false);
+  const [saveJobSuccess, setSaveJobSuccess] = useState(false);
+
+  const handleSaveCurrentTabJob = async () => {
+    if (isSavingJob) return;
+    setIsSavingJob(true);
+    setSaveJobSuccess(false);
+
+    try {
+      if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.query) {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (!tab?.id) {
+          setIsSavingJob(false);
+          return;
+        }
+
+        let company = 'Company';
+        let role = tab.title || 'Job Opening';
+        let portal = websiteInfo?.adapterName || 'Web';
+        const tabUrl = tab.url || '';
+
+        try {
+          const resp = await chrome.tabs.sendMessage(tab.id, { type: 'SCRAPE_JOB_DESCRIPTION' });
+          if (resp?.success && resp.data) {
+            if (resp.data.company) company = resp.data.company;
+            if (resp.data.title) role = resp.data.title;
+          }
+        } catch {
+          // fallback to page title/url
+        }
+
+        if (company === 'Company') {
+          try {
+            const host = new URL(tabUrl).hostname.replace('www.', '');
+            company = host.split('.')[0];
+            company = company.charAt(0).toUpperCase() + company.slice(1);
+          } catch {
+            company = 'Company';
+          }
+        }
+
+        await applicationService.saveApplication({
+          id: `app-${Date.now()}`,
+          companyName: company,
+          jobTitle: role,
+          applicationDate: new Date().toISOString(),
+          jobUrl: tabUrl,
+          platform: portal,
+          status: 'Saved',
+          notes: `Saved from side panel tab: ${tab.title || ''}`,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+
+        setIsSavingJob(false);
+        setSaveJobSuccess(true);
+        setTimeout(() => setSaveJobSuccess(false), 3000);
+      }
+    } catch (err) {
+      console.warn('Save job error from SidePanel:', err);
+      setIsSavingJob(false);
+    }
+  };
+
   // Counts & Readiness Score (Endowed Progress)
   const matchedCount = fields.filter((f) => f.status === 'MATCHED').length;
   const reviewCount = fields.filter((f) => f.status === 'NEEDS_REVIEW').length;
@@ -886,7 +1012,7 @@ export const SidePanel: React.FC = () => {
             Profile {readinessScore}%
           </button>
           <Pill variant={readinessScore === 100 ? 'm' : 'i'}>
-            {websiteInfo?.adapterName || 'Google Forms'}
+            {websiteInfo?.adapterName || 'Application'}
           </Pill>
           <button
             type="button"
@@ -955,13 +1081,30 @@ export const SidePanel: React.FC = () => {
           <div className="pbody" id="pb">
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Button size="sm" id="scan" onClick={() => handleScanForm()} disabled={isScanning}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '4px' }}>
-                    <circle cx="11" cy="11" r="8"></circle>
-                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                  </svg>
-                  {isScanning ? 'Scanning...' : 'Scan form'}
-                </Button>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <Button size="sm" id="scan" onClick={() => handleScanForm()} disabled={isScanning}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '4px' }}>
+                      <circle cx="11" cy="11" r="8"></circle>
+                      <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    {isScanning ? 'Scanning...' : 'Scan form'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="soft"
+                    onClick={handleSaveCurrentTabJob}
+                    disabled={isSavingJob}
+                    title="Save current job post/tab to Application Tracker"
+                    style={{
+                      background: saveJobSuccess ? '#10B981' : undefined,
+                      color: saveJobSuccess ? '#FFFFFF' : undefined,
+                      borderColor: saveJobSuccess ? '#10B981' : undefined,
+                    }}
+                  >
+                    <BookmarkPlus size={13} style={{ marginRight: '4px' }} />
+                    {saveJobSuccess ? 'Saved to Tracker!' : isSavingJob ? 'Saving...' : 'Save Job'}
+                  </Button>
+                </div>
                 <Pill variant="i">{fields.length} detected</Pill>
               </div>
               {fields.length > 0 && (

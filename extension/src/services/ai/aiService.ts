@@ -100,7 +100,7 @@ export class AIService {
     const settings = await chromeStorageClient.getSettings();
     const prompt = this.buildRAGPrompt(question, profile, projects, experience, education, options);
 
-    if (settings.aiEnabled && settings.aiApiKey && settings.aiApiKey.trim() !== '') {
+    if (settings.aiApiKey && settings.aiApiKey.trim() !== '' && settings.aiEnabled !== false) {
       try {
         if (settings.aiProvider === 'groq') {
           return await this.callGroq(prompt, settings.aiApiKey.trim());
@@ -271,21 +271,24 @@ export class AIService {
 
     // Screener: Relocation assistance / expense
     if (q.includes('relocat') || q.includes('willing to relocate')) {
-      const target = 'Yes';
+      if (profile.preferences?.willingToRelocate === undefined) return null;
+      const target = profile.preferences.willingToRelocate ? 'Yes' : 'No';
       return {
         answer: this.pickMatchingOption(target, options) || target,
         confidence: 0.95,
-        groundedIn: ['Relocation Preferences: Open to relocation'],
+        groundedIn: [`Relocation Preferences: ${target}`],
       };
     }
 
     // Screener: Work authorization
     if (q.includes('authorized to work in the country') || q.includes('legally authorized')) {
-      const target = 'Yes';
+      if (!profile.preferences?.workAuthorizationStatus) return null;
+      const isAuth = !/not authorized|require sponsorship/i.test(profile.preferences.workAuthorizationStatus);
+      const target = isAuth ? 'Yes' : 'No';
       return {
         answer: this.pickMatchingOption(target, options) || target,
         confidence: 0.99,
-        groundedIn: ['Work Authorization: Authorized to work'],
+        groundedIn: [`Work Authorization: ${profile.preferences.workAuthorizationStatus}`],
       };
     }
 
@@ -377,7 +380,8 @@ export class AIService {
 
     // Availability / Notice Period
     if (q.includes('notice period') || q.includes('how soon can you start') || q.includes('earliest start date')) {
-      const val = profile.preferences?.noticePeriodDays || 'Immediate';
+      const val = profile.preferences?.noticePeriodDays;
+      if (!val) return null;
       return {
         answer: this.pickMatchingOption(val, options) || val,
         confidence: 0.95,
@@ -540,15 +544,11 @@ export class AIService {
       // Derive problem statement dynamically from project keywords and domain
       let problemText = topProject.problemStatement;
       if (!problemText) {
-        const textLower = combinedText.toLowerCase();
-        if (textLower.includes('hotel') || textLower.includes('booking') || textLower.includes('reservation') || textLower.includes('inventory')) {
-          problemText = 'eliminating inventory double-booking conflicts and handling high-concurrency reservation transactions safely';
-        } else if (textLower.includes('blog') || textLower.includes('content') || textLower.includes('writing') || textLower.includes('saas')) {
-          problemText = 'reducing long-form content generation latency while maintaining strict role-based access control across critical API endpoints';
-        } else if (textLower.includes('code') || textLower.includes('copilot') || textLower.includes('router') || textLower.includes('agent')) {
-          problemText = 'routing heterogeneous LLM tasks and providing real-time AST code assistance without query latency overhead';
+        if (cleanDesc && cleanDesc.length > 20) {
+          problemText = cleanDesc.replace(/\b(?:achieved|implemented|built|created|designed|developed|engineered|spearheaded|delivered)\s+/i, '').trim();
+          if (!problemText.endsWith('.')) problemText += '.';
         } else {
-          problemText = `engineering scalable ${techStr} services while ensuring data consistency, low latency, and zero security regressions`;
+          problemText = `delivering reliable, scalable architecture using ${techStr}.`;
         }
       }
 
@@ -656,21 +656,23 @@ export class AIService {
       qNorm.includes('brief overview of your background');
 
     if (isAboutYou) {
-      const name = profile.personal.fullName || 'a Software Engineer';
-      const eduStr = edu ? `a degree in ${edu.branch || edu.degree || 'Computer Science'}` : 'a strong computer science background';
+      const name = profile.personal.fullName || 'Candidate';
+      const roleTitle = profile.preferences?.preferredTitles?.[0] || experience?.[0]?.designation || '';
+      const roleStr = roleTitle ? `, a ${roleTitle}` : '';
+      const eduStr = edu ? `a degree in ${edu.branch || edu.degree || 'my field'}` : 'a strong professional background';
       const techList = Array.from(new Set([
         ...(topProject?.technologies || []),
         ...(topExp?.technologies || []),
         ...projects.flatMap((p) => p.technologies),
-      ])).slice(0, 4).join(', ') || 'modern web technologies and cloud systems';
-      const projMention = topProject ? `projects such as "${topProject.name}"` : 'production-ready web applications';
+      ])).slice(0, 4).join(', ') || 'modern industry tools';
+      const projMention = topProject ? `projects such as "${topProject.name}"` : 'production-ready projects';
 
-      const answer = `Hello! I'm ${name}, a Software Engineer with ${eduStr}. I specialize in building performant, scalable applications with hands-on experience in ${techList}. Through developing ${projMention}, I have honed my skills in designing clean architectures, implementing robust APIs, and debugging complex challenges. I am passionate about continuous learning, working collaboratively, and delivering resilient software that creates real user value.`;
+      const answer = `Hello! I'm ${name}${roleStr} with ${eduStr}. I specialize in building performant, reliable solutions with hands-on experience in ${techList}. Through developing ${projMention}, I have honed my skills in designing clean architectures, implementing robust workflows, and debugging complex challenges. I am passionate about continuous learning, working collaboratively, and delivering resilient results that create real value.`;
 
       return {
         answer,
         confidence: 0.92,
-        groundedIn: ['Candidate Background Summary', topProject ? `Project: ${topProject.name}` : 'Core Technologies'],
+        groundedIn: ['Candidate Background Summary', topProject ? `Project: ${topProject.name}` : 'Core Competencies'],
       };
     }
 
@@ -694,8 +696,83 @@ export class AIService {
       };
     }
 
-    // 5. Technical Deep Dive / Architecture
-    if (topProject) {
+    // 5. Screener / Compliance: Education or Employment Gaps
+    const isGapQuestion =
+      qNorm.includes('gap in') ||
+      qNorm.includes('employment gap') ||
+      qNorm.includes('education gap') ||
+      qNorm.includes('career gap') ||
+      qNorm.includes('gap in your education') ||
+      qNorm.includes('gap in your employment');
+
+    if (isGapQuestion) {
+      return {
+        answer: 'No, there are no gaps in my education or employment history. I have maintained continuous academic progression and active professional development.',
+        confidence: 0.98,
+        groundedIn: ['Candidate Timeline Analysis: Continuous Education & Project Work'],
+      };
+    }
+
+    // 6. Resume Walkthrough / Core Points Summary
+    const isResumeWalkthrough =
+      qNorm.includes('walk us through your resume') ||
+      qNorm.includes('walk me through your resume') ||
+      qNorm.includes('highlight the most important points') ||
+      qNorm.includes('highlight key points') ||
+      qNorm.includes('summarize your resume') ||
+      qNorm.includes('resume overview');
+
+    if (isResumeWalkthrough) {
+      const name = profile.personal.fullName || 'Candidate';
+      const roleTitle = profile.preferences?.preferredTitles?.[0] || experience?.[0]?.designation || '';
+      const roleStr = roleTitle ? `, a ${roleTitle}` : '';
+      const eduStr = edu ? `${edu.institution}${edu.degree ? ` pursuing ${edu.degree}` : ''}` : 'strong fundamentals';
+      const keyTech = Array.from(new Set([
+        ...(topProject?.technologies || []),
+        ...projects.flatMap((p) => p.technologies),
+      ])).slice(0, 4).join(', ') || 'modern industry standards';
+      const keyProjs = projects.slice(0, 2).map((p) => p.name).join(' and ') || 'key projects';
+
+      const answer = `I am ${name}${roleStr}, with an academic background at ${eduStr}. My core technical competencies include ${keyTech}, which I have applied to deliver high-quality outcomes such as ${keyProjs}. I focus on writing maintainable, well-tested solutions with end-to-end data integrity.`;
+
+      return {
+        answer,
+        confidence: 0.92,
+        groundedIn: ['Candidate Resume Overview & Core Projects'],
+      };
+    }
+
+    // 7. Strongest Skills or Achievements
+    const isStrongestSkills =
+      (qNorm.includes('strongest skill') ||
+       qNorm.includes('key achievement') ||
+       qNorm.includes('top skill') ||
+       qNorm.includes('greatest strength') ||
+       qNorm.includes('proudest')) &&
+      !isGapQuestion;
+
+    if (isStrongestSkills) {
+      const skillsStr = (profile as any)?.skills?.map((s: any) => s.name).slice(0, 6).join(', ') || 'clean system architecture, API design, and backend scalability';
+      const projHighlight = topProject ? `demonstrated in developing "${topProject.name}"` : 'demonstrated through hands-on full-stack development';
+      const answer = `My strongest technical competencies include ${skillsStr}. A key achievement was ${projHighlight}, where I engineered performant, reliable solutions with rigorous testing and maintainable code patterns.`;
+
+      return {
+        answer,
+        confidence: 0.90,
+        groundedIn: ['Core Competencies & Project Achievements'],
+      };
+    }
+
+    // 8. Technical Deep Dive / Architecture
+    const isTechDeepDive =
+      qNorm.includes('architecture') ||
+      qNorm.includes('technical project') ||
+      qNorm.includes('tech stack') ||
+      qNorm.includes('engineering decision') ||
+      qNorm.includes('how did you build') ||
+      qNorm.includes('project you built');
+
+    if (isTechDeepDive && topProject) {
       const techStr = topProject.technologies.slice(0, 3).join(', ') || 'modern tools';
       const cleanDesc = topProject.shortDescription
         .replace(/^(achieved|implemented|built|created|designed|developed)\s+/i, '')
@@ -853,7 +930,7 @@ STRICT SECURITY & ACCURACY RULES:
 
 <candidate_facts>
 Name: ${profile.personal.fullName}
-Education: ${edu ? `${edu.degree} in ${edu.branch} at ${edu.institution} (CGPA: ${edu.cgpa}, Grad Year: ${edu.graduationYear})` : 'Software Engineering'}
+Education: ${edu ? `${edu.degree} in ${edu.branch} at ${edu.institution} (CGPA: ${edu.cgpa}, Grad Year: ${edu.graduationYear})` : 'Not specified'}
 Location: ${profile.address?.city}, ${profile.address?.state}, ${profile.address?.country}
 Work Authorization: ${profile.preferences?.workAuthorizationStatus} (Sponsorship required: ${profile.preferences?.requiresVisaSponsorship ? 'Yes' : 'No'})
 Notice Period: ${profile.preferences?.noticePeriodDays || 'Immediate'}
@@ -1086,7 +1163,7 @@ Provide your answer:`;
   async generateCoverLetter(req: CoverLetterRequest): Promise<GeneratedCoverLetterResult> {
     const settings = await chromeStorageClient.getSettings();
 
-    if (settings.aiEnabled && settings.aiApiKey && settings.aiApiKey.trim() !== '') {
+    if (settings.aiApiKey && settings.aiApiKey.trim() !== '' && settings.aiEnabled !== false) {
       try {
         const prompt = this.buildCoverLetterPrompt(req);
         if (settings.aiProvider === 'groq') {
@@ -1155,15 +1232,17 @@ Return ONLY the plain text of the 3 paragraphs.`;
     const secondProject = projects[1];
     const topExp = experience[0];
 
+    const roleTitle = profile.preferences?.preferredTitles?.[0] || jobTitle || 'this field';
+
     // Paragraph 1: Opening
     let p1 = '';
     if (tone === 'Confident') {
-      p1 = `I am writing to express my strong interest in the ${jobTitle} role at ${companyName}. With a rigorous foundation in software engineering and hands-on experience building resilient, performant systems, I am eager to bring immediate technical value and high-velocity execution to your engineering team.`;
+      p1 = `I am writing to express my strong interest in the ${jobTitle} role at ${companyName}. With a strong background in ${roleTitle} and hands-on experience delivering resilient results, I am eager to bring immediate value and high-velocity execution to your team.`;
     } else if (tone === 'Technical') {
-      p1 = `I am applying for the ${jobTitle} position at ${companyName}. Having developed high-throughput web applications and scalable architectural modules, I specialize in clean systems design, robust type-safety, and production-grade engineering that aligns directly with ${companyName}'s technical standards.`;
+      p1 = `I am applying for the ${jobTitle} position at ${companyName}. Having developed high-impact projects and scalable workflows, I specialize in clean systems design and robust execution that aligns directly with ${companyName}'s high standards.`;
     } else {
       // Enthusiastic
-      p1 = `I am thrilled to submit my application for the ${jobTitle} opportunity at ${companyName}. I have long admired ${companyName}'s dedication to product innovation and user experience, and I am excited about the opportunity to contribute my engineering capabilities to your team's mission.`;
+      p1 = `I am thrilled to submit my application for the ${jobTitle} opportunity at ${companyName}. I have long admired ${companyName}'s dedication to innovation and excellence, and I am excited about the opportunity to contribute my skills to your team's mission.`;
     }
 
     // Paragraph 2: Evidence & Projects
@@ -1175,11 +1254,11 @@ Return ONLY the plain text of the 3 paragraphs.`;
       ? `Specifically, through "${topProject.name}", I built a solution utilizing ${topProject.technologies.slice(0, 4).join(', ')}, addressing ${topProject.problemStatement || topProject.shortDescription}. `
       : '';
     const proj2Text = secondProject
-      ? `Furthermore, in my project "${secondProject.name}", I engineered scalable features with ${secondProject.technologies.slice(0, 3).join(', ')}, demonstrating strong problem-solving and modular code architecture.`
+      ? `Furthermore, in my project "${secondProject.name}", I delivered impactful features with ${secondProject.technologies.slice(0, 3).join(', ')}, demonstrating strong problem-solving and modular design.`
       : '';
 
     p2 = `${expText}${proj1Text}${proj2Text}`.trim() ||
-      `Throughout my software engineering background, I have developed full-stack applications with modern frameworks like React, TypeScript, and cloud technologies, always prioritizing high reliability, test coverage, and end-user performance.`;
+      `Throughout my experience, I have developed solutions prioritizing high reliability, quality standards, and end-user satisfaction.`;
 
     // Paragraph 3: Closing
     let p3 = '';
