@@ -3,6 +3,7 @@ import { ExtensionMessage } from '../types/messaging';
 import { domScanner } from './domScanner';
 import { DANCING_SCRIPT_BASE64 } from './dancingScriptBase64';
 import { aiService } from '../services/ai/aiService';
+import { matchSubdivisionOption } from '../data/subdivisions';
 
 console.log('[happlied] Content script loaded on:', window.location.href);
 
@@ -441,7 +442,7 @@ async function executeAutofillFromProfile(passedProfileData?: {
       return { filledCount: 0, error: 'Profile not available' };
     }
 
-    const { profile, edu = [], exp = [], skills = [], answers = [], projects = [] } = profileData;
+    const { profile, edu = [], exp = [], skills = [], answers = [] } = profileData;
 
     // Check if profile has any actual personal data
     const p = profile?.personal;
@@ -465,13 +466,24 @@ async function executeAutofillFromProfile(passedProfileData?: {
     const fields = await adapter.scanForm();
 
     const values: Record<string, string> = {};
+    const canonicalCounters: Record<string, number> = {};
+
     for (const f of fields) {
       if (f.fieldType === 'file') continue;
-      let val = resolveCanonicalValue(f.canonicalField, profile, edu, exp, skills);
+      const cField = f.canonicalField || '';
+      const occurrenceIndex = canonicalCounters[cField] || 0;
+      canonicalCounters[cField] = occurrenceIndex + 1;
+
+      const sectionIndex = getFieldSectionIndex(f.id, occurrenceIndex);
+      let val = resolveCanonicalValue(f.canonicalField, profile, edu, exp, skills, sectionIndex);
 
       // Intelligent Degree option mapper
-      if (f.canonicalField === 'DEGREE' && f.options && f.options.length > 0 && edu[0]?.degree) {
-        const userDeg = edu[0].degree.toLowerCase();
+      if (f.canonicalField === 'DEGREE' && f.options && f.options.length > 0) {
+        const targetEdu =
+          sectionIndex === 0
+            ? edu?.find((e: any) => e.level === 'ug') || edu?.[0]
+            : edu?.find((e: any) => e.level === '12th' && e.degree && e.degree !== 'N/A') || edu?.[sectionIndex];
+        const userDeg = (targetEdu?.degree || '').toLowerCase();
         for (const opt of f.options) {
           const optText = (opt.label || opt.value || '').toLowerCase();
           if (
@@ -500,27 +512,56 @@ async function executeAutofillFromProfile(passedProfileData?: {
             val = opt.value || opt.label;
             break;
           }
+          if (
+            (userDeg.includes('12th') || userDeg.includes('high school') || userDeg.includes('secondary') || userDeg.includes('intermediate')) &&
+            (optText.includes('high school') || optText.includes('secondary') || optText.includes('intermediate'))
+          ) {
+            val = opt.value || opt.label;
+            break;
+          }
         }
       }
 
       // Intelligent Month option mapper for education dates
       if ((f.canonicalField === 'END_MONTH' || f.canonicalField === 'START_MONTH') && f.options && f.options.length > 0) {
-        const userMonth = f.canonicalField === 'END_MONTH' ? (edu[0]?.endMonth || '06') : (edu[0]?.startMonth || '08');
-        const monthNum = parseInt(userMonth, 10) || (f.canonicalField === 'END_MONTH' ? 6 : 8);
-        const monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-        const targetName = monthNames[monthNum - 1];
+        const eduRecord = edu[sectionIndex] || (sectionIndex === 0 ? edu[0] : null);
+        const userMonth = f.canonicalField === 'END_MONTH' ? eduRecord?.endMonth : eduRecord?.startMonth;
+        if (userMonth) {
+          const monthNum = parseInt(userMonth, 10);
+          if (!isNaN(monthNum) && monthNum >= 1 && monthNum <= 12) {
+            const monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+            const targetName = monthNames[monthNum - 1];
 
-        for (const opt of f.options) {
-          const optVal = (opt.value || '').toLowerCase().trim();
-          const optText = (opt.label || '').toLowerCase().trim();
-          if (
-            optVal === String(monthNum) ||
-            optVal === String(monthNum).padStart(2, '0') ||
-            optText.includes(targetName) ||
-            optVal.includes(targetName.slice(0, 3))
-          ) {
-            val = opt.value || opt.label;
-            break;
+            for (const opt of f.options) {
+              const optVal = (opt.value || '').toLowerCase().trim();
+              const optText = (opt.label || '').toLowerCase().trim();
+              if (
+                optVal === String(monthNum) ||
+                optVal === String(monthNum).padStart(2, '0') ||
+                optText.includes(targetName) ||
+                optVal.includes(targetName.slice(0, 3))
+              ) {
+                val = opt.value || opt.label;
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      // Numeric sanitization for Compensation / Pay fields
+      if (f.canonicalField === 'EXPECTED_CTC' || f.canonicalField === 'CURRENT_CTC') {
+        const el = domScanner.getElement(f.id);
+        const isNumericInput =
+          el &&
+          (el.getAttribute('type') === 'number' ||
+            el.getAttribute('inputmode') === 'numeric' ||
+            (el as HTMLInputElement).pattern?.includes('\\d') ||
+            (f.label || '').toLowerCase().includes('minimum pay'));
+        if (isNumericInput && val) {
+          const stripped = val.replace(/[^\d.]/g, '');
+          if (stripped) {
+            val = Math.round(parseFloat(stripped)).toString();
           }
         }
       }
@@ -561,11 +602,13 @@ async function executeAutofillFromProfile(passedProfileData?: {
         for (const opt of f.options) {
           const optVal = (opt.value || '').toLowerCase().trim();
           const optText = (opt.label || '').toLowerCase().trim();
+          if (!optVal && !optText) continue;
+          if (optText.includes('select') || optText.includes('choose')) continue;
           if (
             optVal === targetCountry ||
             optText === targetCountry ||
             optText.includes(targetCountry) ||
-            targetCountry.includes(optText)
+            (targetCountry.length >= 4 && optVal.length >= 4 && targetCountry.includes(optText))
           ) {
             val = opt.value || opt.label;
             break;
@@ -575,40 +618,25 @@ async function executeAutofillFromProfile(passedProfileData?: {
 
       // Intelligent State option mapper
       if (f.canonicalField === 'STATE' && f.options && f.options.length > 0 && profile.address?.state) {
-        const targetState = profile.address.state.toLowerCase().trim();
+        const countryHint = profile.address?.country;
         for (const opt of f.options) {
-          const optVal = (opt.value || '').toLowerCase().trim();
-          const optText = (opt.label || '').toLowerCase().trim();
-          if (
-            optVal === targetState ||
-            optText === targetState ||
-            optText.includes(targetState) ||
-            targetState.includes(optText)
-          ) {
+          if (matchSubdivisionOption(opt.value, opt.label, profile.address.state, countryHint)) {
             val = opt.value || opt.label;
             break;
           }
         }
       }
 
-      // If not resolved from canonical profile, run through Answer Bank / Contextual AI resolution
-      if (!val && f.label) {
+      // If not resolved from canonical profile, check candidate's saved Answer Bank only
+      // Do NOT run unsolicited AI narrative generation to invent/hallucinate text for missing fields
+      if (!val && f.label && answers && answers.length > 0) {
         try {
-          const generated = await aiService.generateAnswer(
-            f.label,
-            profile,
-            projects,
-            exp,
-            edu,
-            f.options,
-            f.fieldType,
-            answers
-          );
-          if (generated && generated.answer) {
-            val = generated.answer;
+          const bankMatch = aiService.findBestAnswerBankMatch(f.label.toLowerCase().trim(), answers);
+          if (bankMatch && bankMatch.answer) {
+            val = bankMatch.answer;
           }
         } catch (genErr) {
-          console.warn('[happlied QuickFill] Answer generation note:', genErr);
+          console.warn('[happlied QuickFill] Answer Bank lookup note:', genErr);
         }
       }
 
@@ -707,12 +735,73 @@ function scrapeJobDescriptionFromDOM(): { text: string; title: string; company: 
   };
 }
 
+function formatDateMMYYYY(dateStr: string): string {
+  if (!dateStr) return '';
+  const trimmed = dateStr.trim();
+  if (/^\d{2}\/\d{4}$/.test(trimmed)) return trimmed;
+  const yyyyMm = trimmed.match(/^(\d{4})-(\d{2})$/);
+  if (yyyyMm) return `${yyyyMm[2]}/${yyyyMm[1]}`;
+  const yyyyMm2 = trimmed.match(/^(\d{4})\/(\d{2})$/);
+  if (yyyyMm2) return `${yyyyMm2[2]}/${yyyyMm2[1]}`;
+  const mmYyyy = trimmed.match(/^(\d{2})-(\d{4})$/);
+  if (mmYyyy) return `${mmYyyy[1]}/${mmYyyy[2]}`;
+  const monthNames = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const monthMatch = trimmed.match(/([a-zA-Z]+)[,\s]+(\d{4})/);
+  if (monthMatch) {
+    const mStr = monthMatch[1].toLowerCase().slice(0, 3);
+    const mIdx = monthNames.indexOf(mStr);
+    if (mIdx !== -1) {
+      const mm = String(mIdx + 1).padStart(2, '0');
+      return `${mm}/${monthMatch[2]}`;
+    }
+  }
+  return trimmed;
+}
+
+function getFieldSectionIndex(fieldId: string, occurrenceIndex: number): number {
+  const el = domScanner.getElement(fieldId);
+  if (!el) return occurrenceIndex;
+
+  // 1. Check closest section container with heading or automation id
+  let current: HTMLElement | null = el.parentElement;
+  while (current && current !== document.body && current.tagName !== 'FORM') {
+    const autoId = current.getAttribute('data-automation-id') || '';
+    const autoMatch = autoId.match(/(?:workexperience|education)[-_]?(\d+)/i);
+    if (autoMatch) {
+      return Math.max(0, parseInt(autoMatch[1], 10) - 1);
+    }
+    current = current.parentElement;
+  }
+
+  // 2. Find nearest preceding heading in document order (e.g. "Education 1", "Education 2", "Work Experience 1")
+  try {
+    const allHeadings = Array.from(document.querySelectorAll('h1, h2, h3, h4, h5, [role="heading"], legend, [data-automation-id*="Header"]'));
+    const preceding = allHeadings.filter(
+      (h) => (h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) !== 0
+    );
+    if (preceding.length > 0) {
+      for (let i = preceding.length - 1; i >= 0; i--) {
+        const text = (preceding[i].textContent || '').trim();
+        const match = text.match(/(?:Work Experience|Education|Experience)\s*(\d+)/i);
+        if (match) {
+          return Math.max(0, parseInt(match[1], 10) - 1);
+        }
+      }
+    }
+  } catch {
+    // Fallback to occurrenceIndex if compareDocumentPosition fails
+  }
+
+  return occurrenceIndex;
+}
+
 function resolveCanonicalValue(
   canonical: string | undefined,
   profile: any,
   edu: any[],
-  _exp: any[],
-  skills: any[]
+  exp: any[],
+  skills: any[],
+  sectionIndex: number = 0
 ): string {
   if (!profile || !canonical) return '';
   switch (canonical) {
@@ -732,6 +821,8 @@ function resolveCanonicalValue(
       return profile.address?.addressLine1 || profile.address?.line1 || '';
     case 'ADDRESS_LINE_2':
       return profile.address?.addressLine2 || profile.address?.line2 || '';
+    case 'ADDRESS_LINE_3':
+      return (profile.address as any)?.addressLine3 || (profile.address as any)?.line3 || '';
     case 'CITY':
       return profile.address?.city || '';
     case 'STATE':
@@ -776,89 +867,123 @@ function resolveCanonicalValue(
     case 'RESUME_URL':
       return profile.links?.resumeDriveUrl || (profile.links as any)?.resumeUrl || '';
     case 'COLLEGE': {
-      const ug = edu?.find((e: any) => e.level === 'ug') || edu?.find((e: any) => e.institution && e.institution !== 'N/A') || edu?.[0];
-      return ug?.institution && ug.institution !== 'N/A' ? ug.institution : '';
+      if (sectionIndex === 0) {
+        const ug = edu?.find((e: any) => e.level === 'ug') || edu?.find((e: any) => e.institution && e.institution !== 'N/A') || edu?.[0];
+        return ug?.institution && ug.institution !== 'N/A' ? ug.institution : '';
+      }
+      if (sectionIndex === 1) {
+        const sec = edu?.find((e: any) => (e.level === '12th' || e.level === '10th') && e.institution && e.institution !== 'N/A');
+        if (sec) return sec.institution;
+        const other = edu?.find((e: any, idx: number) => idx > 0 && e.institution && e.institution !== 'N/A');
+        return other?.institution || '';
+      }
+      return '';
     }
     case 'DEGREE': {
-      const ug = edu?.find((e: any) => e.level === 'ug') || edu?.find((e: any) => e.degree && e.degree !== 'N/A') || edu?.[0];
-      return ug?.degree && ug.degree !== 'N/A' ? ug.degree : '';
+      if (sectionIndex === 0) {
+        const ug = edu?.find((e: any) => e.level === 'ug') || edu?.find((e: any) => e.degree && e.degree !== 'N/A') || edu?.[0];
+        return ug?.degree && ug.degree !== 'N/A' ? ug.degree : '';
+      }
+      if (sectionIndex === 1) {
+        const sec = edu?.find((e: any) => e.level === '12th' && e.degree && e.degree !== 'N/A');
+        if (sec) return sec.degree;
+        const other = edu?.find((e: any, idx: number) => idx > 0 && e.degree && e.degree !== 'N/A');
+        return other?.degree || (sec ? 'High School Diploma' : '');
+      }
+      return '';
     }
     case 'BRANCH': {
-      const ug = edu?.find((e: any) => e.level === 'ug') || edu?.find((e: any) => e.branch && e.branch !== 'N/A') || edu?.[0];
-      return ug?.fieldOfStudy || (ug?.branch && ug.branch !== 'N/A' ? ug.branch : '');
+      if (sectionIndex === 0) {
+        const ug = edu?.find((e: any) => e.level === 'ug') || edu?.find((e: any) => e.branch && e.branch !== 'N/A') || edu?.[0];
+        return ug?.fieldOfStudy || (ug?.branch && ug.branch !== 'N/A' && ug.branch !== 'General' ? ug.branch : '');
+      }
+      if (sectionIndex === 1) {
+        const sec = edu?.find((e: any) => e.level === '12th');
+        return sec?.fieldOfStudy || (sec?.branch && sec.branch !== 'N/A' && sec.branch !== 'General' ? sec.branch : '');
+      }
+      return '';
     }
     case 'CGPA': {
-      const ug = edu?.find((e: any) => e.level === 'ug') || edu?.find((e: any) => (e.cgpa && e.cgpa !== 'N/A') || (e.percentage && e.percentage !== 'N/A')) || edu?.[0];
-      return ug?.gpa || (ug?.cgpa && ug.cgpa !== 'N/A' ? ug.cgpa : ug?.percentage && ug.percentage !== 'N/A' ? ug.percentage : '');
+      if (sectionIndex === 0) {
+        const ug = edu?.find((e: any) => e.level === 'ug') || edu?.find((e: any) => (e.cgpa && e.cgpa !== 'N/A') || (e.percentage && e.percentage !== 'N/A')) || edu?.[0];
+        return ug?.gpa || (ug?.cgpa && ug.cgpa !== 'N/A' ? ug.cgpa : ug?.percentage && ug.percentage !== 'N/A' ? ug.percentage : '');
+      }
+      if (sectionIndex === 1) {
+        const sec = edu?.find((e: any) => e.level === '12th');
+        return sec?.percentage || sec?.cgpa || '';
+      }
+      return '';
     }
     case 'GRADUATION_YEAR': {
-      const ug = edu?.find((e: any) => e.level === 'ug') || edu?.[0];
-      return ug?.endDate || (ug?.graduationYear && ug.graduationYear !== 'N/A' ? ug.graduationYear.toString() : '');
+      if (sectionIndex === 0) {
+        const ug = edu?.find((e: any) => e.level === 'ug') || edu?.[0];
+        return ug?.endDate || (ug?.graduationYear && ug.graduationYear !== 'N/A' ? ug.graduationYear.toString() : '');
+      }
+      if (sectionIndex === 1) {
+        const sec = edu?.find((e: any) => e.level === '12th');
+        return sec?.graduationYear ? sec.graduationYear.toString() : '';
+      }
+      return '';
     }
     case 'START_MONTH':
-      return edu?.[0]?.startMonth || '08';
+      return edu?.[0]?.startMonth || '';
     case 'START_YEAR': {
       const ug = edu?.find((e: any) => e.level === 'ug') || edu?.[0];
-      return ug?.startYear && ug.startYear !== 'N/A' ? ug.startYear.toString() : '2023';
+      return ug?.startYear && ug.startYear !== 'N/A' ? ug.startYear.toString() : '';
     }
     case 'END_MONTH':
-      return edu?.[0]?.endMonth || '06';
+      return edu?.[0]?.endMonth || '';
     case 'END_YEAR': {
       const ug = edu?.find((e: any) => e.level === 'ug') || edu?.[0];
-      return ug?.graduationYear && ug.graduationYear !== 'N/A' ? ug.graduationYear.toString() : '2027';
+      return ug?.graduationYear && ug.graduationYear !== 'N/A' ? ug.graduationYear.toString() : '';
     }
-    case 'CLASS_10_PERCENTAGE': {
-      const rec = edu?.find((e: any) => e.level === '10th' || (e.degree && e.degree.toLowerCase().includes('10th')));
-      return rec?.percentage || rec?.cgpa || '';
+    case 'JOB_TITLE': {
+      const item = exp?.[sectionIndex];
+      const title = item?.designation || '';
+      if (/academic background|specialize in|building reliable/i.test(title)) return '';
+      return title;
     }
-    case 'CLASS_10_BOARD': {
-      const rec = edu?.find((e: any) => e.level === '10th' || (e.degree && e.degree.toLowerCase().includes('10th')));
-      return rec?.board || '';
+    case 'COMPANY_NAME': {
+      const item = exp?.[sectionIndex];
+      const comp = item?.companyName || '';
+      const fullName = (profile.personal?.fullName || `${profile.personal?.firstName || ''} ${profile.personal?.lastName || ''}`).trim().toLowerCase();
+      if (fullName && comp.toLowerCase() === fullName) return '';
+      if (/academic background|specialize in|building reliable/i.test(comp)) return '';
+      return comp;
     }
-    case 'CLASS_10_YEAR': {
-      const rec = edu?.find((e: any) => e.level === '10th' || (e.degree && e.degree.toLowerCase().includes('10th')));
-      return rec?.graduationYear || '';
+    case 'JOB_LOCATION': {
+      const item = exp?.[sectionIndex];
+      const loc = item?.location || '';
+      if (/academic background|specialize in|building reliable/i.test(loc)) return profile.address?.city || '';
+      return loc || profile.address?.city || '';
     }
-    case 'CLASS_10_SCHOOL': {
-      const rec = edu?.find((e: any) => e.level === '10th' || (e.degree && e.degree.toLowerCase().includes('10th')));
-      return rec?.institution || '';
+    case 'CURRENTLY_WORKING': {
+      const item = exp?.[sectionIndex];
+      return item?.currentlyWorking ? 'true' : 'false';
     }
-    case 'CLASS_12_PERCENTAGE': {
-      const rec = edu?.find((e: any) => e.level === '12th' || (e.degree && e.degree.toLowerCase().includes('12th')));
-      return rec?.percentage || rec?.cgpa || '';
+    case 'JOB_START_DATE': {
+      const item = exp?.[sectionIndex];
+      return formatDateMMYYYY(item?.startDate || '');
     }
-    case 'CLASS_12_BOARD': {
-      const rec = edu?.find((e: any) => e.level === '12th' || (e.degree && e.degree.toLowerCase().includes('12th')));
-      return rec?.board || '';
+    case 'JOB_END_DATE': {
+      const item = exp?.[sectionIndex];
+      return item?.currentlyWorking ? '' : formatDateMMYYYY(item?.endDate || '');
     }
-    case 'CLASS_12_YEAR': {
-      const rec = edu?.find((e: any) => e.level === '12th' || (e.degree && e.degree.toLowerCase().includes('12th')));
-      return rec?.graduationYear || '';
+    case 'ROLE_DESCRIPTION': {
+      const item = exp?.[sectionIndex];
+      const desc = item?.description || item?.responsibilities || '';
+      if (/academic background.*specialize in/i.test(desc) && (!item?.companyName || item?.companyName === profile.personal?.fullName)) {
+        return '';
+      }
+      return desc;
     }
-    case 'CLASS_12_SCHOOL': {
-      const rec = edu?.find((e: any) => e.level === '12th' || (e.degree && e.degree.toLowerCase().includes('12th')));
-      return rec?.institution || '';
-    }
-    case 'UG_ROLL_NO': {
-      const rec = edu?.find((e: any) => e.level === 'ug' || (e.degree && (e.degree.toLowerCase().includes('bachelor') || e.degree.toLowerCase().includes('b.tech'))));
-      return rec?.rollNo || '';
-    }
-    case 'PG_COLLEGE': {
-      const rec = edu?.find((e: any) => e.level === 'pg' || (e.degree && (e.degree.toLowerCase().includes('master') || e.degree.toLowerCase().includes('m.tech'))));
-      return rec?.institution || '';
-    }
-    case 'PG_PERCENTAGE': {
-      const rec = edu?.find((e: any) => e.level === 'pg' || (e.degree && (e.degree.toLowerCase().includes('master') || e.degree.toLowerCase().includes('m.tech'))));
-      return rec?.percentage || rec?.cgpa || '';
-    }
-    case 'PG_ROLL_NO': {
-      const rec = edu?.find((e: any) => e.level === 'pg' || (e.degree && (e.degree.toLowerCase().includes('master') || e.degree.toLowerCase().includes('m.tech'))));
-      return rec?.rollNo || '';
+    case 'EXPERIENCE': {
+      const expYears = (profile.preferences as any)?.yearsOfExperience || (profile as any)?.yearsOfExperience;
+      if (expYears) return String(expYears);
+      return exp?.[0] ? `${exp[0].designation} at ${exp[0].companyName}` : '';
     }
     case 'SKILLS':
       return skills?.map((s: any) => s.name).join(', ') || '';
-    case 'EXPERIENCE':
-      return _exp?.[0] ? `${_exp[0].designation} at ${_exp[0].companyName}` : '';
     case 'WORK_AUTHORIZATION':
       return profile.preferences?.workAuthorizationStatus || 'Authorized to work';
     case 'VISA_SPONSORSHIP':
@@ -876,7 +1001,7 @@ function resolveCanonicalValue(
     case 'US_CITIZEN':
       return 'No';
     case 'CITIZENSHIP':
-      return profile.address?.country || 'India';
+      return profile.address?.country || '';
     case 'FOREIGN_RESIDENCY':
       return 'None';
     case 'FOREIGN_RESIDENCY_NON_CITIZEN':
@@ -888,7 +1013,7 @@ function resolveCanonicalValue(
     case 'CONSENT_DEMOGRAPHIC':
       return 'Yes';
     case 'NOTICE_PERIOD':
-      return profile.preferences?.noticePeriodDays || 'Immediate';
+      return profile.preferences?.noticePeriodDays || '';
     case 'CURRENT_CTC':
       return profile.preferences?.currentCompensation || '';
     case 'EXPECTED_CTC':

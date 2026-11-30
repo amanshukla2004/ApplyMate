@@ -12,10 +12,6 @@ export interface AddressViewProps {
 export const AddressView: React.FC<AddressViewProps> = ({ address, onChange }) => {
   const isMissing = (val?: string) => !val || val.trim() === '';
 
-  const subdivisions = useMemo(() => {
-    return getSubdivisionsForCountry(address.country);
-  }, [address.country]);
-
   const getHighlightStyle = (val?: string) => {
     if (isMissing(val)) {
       return {

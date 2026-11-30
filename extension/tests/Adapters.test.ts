@@ -151,6 +151,43 @@ describe('AdapterRegistry', () => {
     expect(adapter.name).toBe('Workday Career Portal');
   });
 
+  it('scans Workday address lines correctly without duplicating into Address Line 3', async () => {
+    document.body.innerHTML = `
+      <div>
+        <label>Address Line 1 - Local</label>
+        <input type="text" data-automation-id="addressSection_addressLine1" />
+      </div>
+      <div>
+        <label>Address Line 2 - Local</label>
+        <input type="text" data-automation-id="addressSection_addressLine2" />
+      </div>
+      <div>
+        <label>Address Line 3 - Local</label>
+        <input type="text" data-automation-id="addressSection_addressLine3" />
+      </div>
+      <div>
+        <label>City - Local</label>
+        <input type="text" data-automation-id="city" />
+      </div>
+      <div>
+        <label>State / Province</label>
+        <button data-automation-id="addressSection_countrySubdivision" aria-haspopup="listbox">Select State</button>
+      </div>
+    `;
+    const adapter = adapterRegistry.getActiveAdapter('https://company.myworkdayjobs.com/en-US/careers/job/123', document);
+    const fields = await adapter.scanForm();
+
+    const a1 = fields.find((f) => f.label?.includes('Address Line 1'));
+    const a2 = fields.find((f) => f.label?.includes('Address Line 2'));
+    const a3 = fields.find((f) => f.label?.includes('Address Line 3'));
+    const stateField = fields.find((f) => f.label?.includes('State'));
+
+    expect(a1?.canonicalField).toBe('ADDRESS');
+    expect(a2?.canonicalField).toBe('ADDRESS_LINE_2');
+    expect(a3?.canonicalField).toBe('ADDRESS_LINE_3');
+    expect(stateField?.canonicalField).toBe('STATE');
+  });
+
   it('detects LinkedIn adapter on linkedin.com/jobs', () => {
     const adapter = adapterRegistry.getActiveAdapter('https://www.linkedin.com/jobs/view/9999', document);
     expect(adapter.name).toBe('LinkedIn Easy Apply');
@@ -412,5 +449,61 @@ describe('AdapterRegistry', () => {
     expect(fields[6].label).toBe('City');
     expect(fields[6].canonicalField).toBe('CITY');
     expect(fields[6].status).toBe('MATCHED');
+  });
+
+  it('fills Workday State button with subdivision code matching', async () => {
+    document.body.innerHTML = `
+      <div data-automation-id="formField-addressSection_countrySubdivision">
+        <label data-automation-id="formLabel">State</label>
+        <button id="btn-state" data-automation-id="addressSection_countrySubdivision" aria-haspopup="listbox">Select State</button>
+      </div>
+      <div role="listbox">
+        <div role="option" data-value="AR">Arunachal Pradesh</div>
+        <div role="option" data-value="AS">Assam</div>
+        <div role="option" data-value="UP">Uttar Pradesh</div>
+        <div role="option" data-value="DL">Delhi</div>
+      </div>
+    `;
+    const adapter = adapterRegistry.getActiveAdapter('https://company.myworkdayjobs.com/en-US/careers/job/123', document);
+    const fields = await adapter.scanForm();
+    const stateField = fields.find((f) => f.canonicalField === 'STATE');
+    expect(stateField).toBeDefined();
+
+    let clicked = false;
+    const upOption = document.querySelector('[data-value="UP"]');
+    upOption?.addEventListener('click', () => { clicked = true; });
+
+    await adapter.fillField(stateField!.id, 'Uttar Pradesh');
+    expect(clicked).toBe(true);
+  });
+
+  it('detects Oracle Cloud HCM adapter and scans Country and Minimum Pay', async () => {
+    document.body.innerHTML = `
+      <div class="oracle-cloud-form">
+        <oj-select-single id="country-comp">
+          <label>Country *</label>
+          <input id="country-input" type="text" />
+        </oj-select-single>
+        <div class="oj-text-field-container">
+          <label for="min-pay-comp">Minimum Pay</label>
+          <input id="min-pay-comp" name="minimumPay" type="text" />
+        </div>
+      </div>
+    `;
+    const adapter = adapterRegistry.getActiveAdapter('https://egay.fa.us6.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/15301/apply/section/1', document);
+    expect(adapter.name).toBe('Oracle Cloud HCM');
+
+    const fields = await adapter.scanForm();
+    const countryField = fields.find((f) => f.canonicalField === 'COUNTRY');
+    expect(countryField).toBeDefined();
+
+    const payField = fields.find((f) => f.canonicalField === 'EXPECTED_CTC');
+    expect(payField).toBeDefined();
+
+    // Verify filling Minimum Pay sanitizes text to numeric
+    const res = await adapter.fillField(payField!.id, '800000 INR per year');
+    expect(res.success).toBe(true);
+    const payInput = document.getElementById('min-pay-comp') as HTMLInputElement;
+    expect(payInput.value).toBe('800000');
   });
 });

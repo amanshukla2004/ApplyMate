@@ -148,6 +148,7 @@ scratch/
 # ------------------------------------------------------------------------------
 # Documentation & Markdown Files (All ignored, excluding README.md)
 # ------------------------------------------------------------------------------
+MANUAL_TESTING_GUIDE.md
 *.md
 **/*.md
 !README.md

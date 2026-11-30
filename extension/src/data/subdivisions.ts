@@ -200,3 +200,62 @@ export const findMatchingSubdivision = (
     (item) => item.code.toLowerCase() === target || item.name.toLowerCase() === target
   );
 };
+
+export const getSubdivisionInfo = (
+  stateNameOrCode: string,
+  countryHint?: string
+): SubdivisionItem | undefined => {
+  if (!stateNameOrCode) return undefined;
+  if (countryHint) {
+    const direct = findMatchingSubdivision(countryHint, stateNameOrCode);
+    if (direct) return direct;
+  }
+  const target = stateNameOrCode.toLowerCase().trim();
+  for (const list of Object.values(COUNTRY_SUBDIVISIONS)) {
+    const match = list.find((item) => item.code.toLowerCase() === target || item.name.toLowerCase() === target);
+    if (match) return match;
+  }
+  return undefined;
+};
+
+export const matchSubdivisionOption = (
+  optVal: string,
+  optText: string,
+  targetState: string,
+  countryHint?: string
+): boolean => {
+  if (!targetState) return false;
+  const valNorm = (optVal || '').toLowerCase().trim();
+  const textNorm = (optText || '').toLowerCase().trim();
+  const stateNorm = targetState.toLowerCase().trim();
+
+  // Ignore empty or placeholder options like "Select State"
+  if (!valNorm && !textNorm) return false;
+  if (textNorm.includes('select') || textNorm.includes('choose')) return false;
+
+  // 1. Direct exact equality
+  if (valNorm === stateNorm || textNorm === stateNorm) return true;
+
+  // 2. Resolve via subdivision registry (name <-> code)
+  const sub = getSubdivisionInfo(targetState, countryHint);
+  const name = sub ? sub.name.toLowerCase() : stateNorm;
+  const code = sub ? sub.code.toLowerCase() : '';
+
+  if (valNorm === name || textNorm === name) return true;
+  if (code && (valNorm === code || textNorm === code)) return true;
+
+  // 3. Option text contains the full state name (e.g. "Uttar Pradesh (UP)" or "California - CA")
+  if (name.length >= 3 && (textNorm.includes(name) || valNorm.includes(name))) return true;
+
+  // 4. Code match with word boundary (e.g. "US-CA", "IN-UP", "CA", "UP")
+  if (code && code.length >= 2) {
+    const safeCode = code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const codeRegex = new RegExp(`\\b${safeCode}\\b`, 'i');
+    if (codeRegex.test(textNorm) || codeRegex.test(valNorm)) return true;
+  }
+
+  // 5. If state name contains option text only if option text is substantial (>= 4 chars)
+  if (textNorm.length >= 4 && name.includes(textNorm)) return true;
+
+  return false;
+};

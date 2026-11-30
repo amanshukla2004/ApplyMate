@@ -46,6 +46,89 @@ describe('Feature 2: Workday Multi-Page Form Wizard Automator', () => {
     const step = adapter.getCurrentStepTitle(document);
     expect(step).toBe('Voluntary Disclosures');
   });
+
+  it('scans Workday Work Experience fields correctly without misidentifying company as full name', async () => {
+    document.body.innerHTML = `
+      <div data-automation-id="workExperienceSection">
+        <h3>Work Experience 1</h3>
+        <div>
+          <label>Job Title *</label>
+          <input type="text" data-automation-id="jobTitle" name="jobTitle" />
+        </div>
+        <div>
+          <label>Company *</label>
+          <input type="text" data-automation-id="company" name="companyName" />
+        </div>
+        <div>
+          <label>Location</label>
+          <input type="text" data-automation-id="location" name="location" />
+        </div>
+        <div>
+          <label>I currently work here</label>
+          <input type="checkbox" data-automation-id="currentlyWorkHere" />
+        </div>
+        <div>
+          <label>From *</label>
+          <input type="text" data-automation-id="startDate" placeholder="MM/YYYY" />
+        </div>
+        <div>
+          <label>To *</label>
+          <input type="text" data-automation-id="endDate" placeholder="MM/YYYY" />
+        </div>
+        <div>
+          <label>Role Description</label>
+          <textarea data-automation-id="description"></textarea>
+        </div>
+      </div>
+    `;
+
+    const fields = await adapter.scanForm();
+    const jobTitleField = fields.find((f) => f.label?.includes('Job Title'));
+    const companyField = fields.find((f) => f.label?.includes('Company'));
+    const locField = fields.find((f) => f.label === 'Location');
+    const currField = fields.find((f) => f.label?.includes('currently work here'));
+    const fromField = fields.find((f) => f.label?.includes('From'));
+    const toField = fields.find((f) => f.label?.includes('To'));
+    const descField = fields.find((f) => f.label?.includes('Role Description'));
+
+    expect(jobTitleField?.canonicalField).toBe('JOB_TITLE');
+    expect(companyField?.canonicalField).toBe('COMPANY_NAME');
+    expect(locField?.canonicalField).toBe('JOB_LOCATION');
+    expect(currField?.canonicalField).toBe('CURRENTLY_WORKING');
+    expect(fromField?.canonicalField).toBe('JOB_START_DATE');
+    expect(toField?.canonicalField).toBe('JOB_END_DATE');
+    expect(descField?.canonicalField).toBe('ROLE_DESCRIPTION');
+  });
+
+  it('safely matches degree options without selecting AS for Bachelor or Engineering degrees', async () => {
+    document.body.innerHTML = `
+      <div>
+        <label>Degree *</label>
+        <button data-automation-id="degree" aria-haspopup="listbox">Select Degree</button>
+        <div role="listbox">
+          <div role="option" data-automation-id="promptOption">Associate of Science (AS)</div>
+          <div role="option" data-automation-id="promptOption">Bachelor of Engineering (BE/B.Tech)</div>
+          <div role="option" data-automation-id="promptOption">Master of Science (MS)</div>
+        </div>
+      </div>
+    `;
+
+    const fields = await adapter.scanForm();
+    const degreeField = fields.find((f) => f.canonicalField === 'DEGREE');
+    expect(degreeField).toBeDefined();
+
+    let clickedText = '';
+    const options = document.querySelectorAll('[role="option"]');
+    options.forEach((opt) => {
+      opt.addEventListener('click', () => {
+        clickedText = opt.textContent || '';
+      });
+    });
+
+    await adapter.fillField(degreeField!.id, 'BE/B.Tech');
+    expect(clickedText).toBe('Bachelor of Engineering (BE/B.Tech)');
+    expect(clickedText).not.toBe('Associate of Science (AS)');
+  });
 });
 
 describe('Feature 3: Grounded AI Cover Letter Generator', () => {

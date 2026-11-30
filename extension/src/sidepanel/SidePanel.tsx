@@ -25,6 +25,7 @@ import { resumeService } from '../services/resumeService';
 import { answerService } from '../services/answerService';
 import { projectService } from '../services/projectService';
 import { aiService, JobAnalysisResult } from '../services/ai/aiService';
+import { matchSubdivisionOption } from '../data/subdivisions';
 import {
   UserProfile,
   ResumeRecord,
@@ -334,16 +335,25 @@ export const SidePanel: React.FC = () => {
 
     const values: Record<string, string> = {};
     const selected = new Set<string>();
+    const canonicalCounters: Record<string, number> = {};
 
     scanned.forEach((f) => {
       let val = '';
+      const cField = f.canonicalField || '';
+      const occurrenceIndex = canonicalCounters[cField] || 0;
+      canonicalCounters[cField] = occurrenceIndex + 1;
+
       if (f.canonicalField && activeProfile) {
-        val = resolveProfileValue(f.canonicalField, activeProfile, activeEdu);
+        val = resolveProfileValue(f.canonicalField, activeProfile, activeEdu, occurrenceIndex);
       }
 
       // Intelligent Degree option mapper
-      if (f.canonicalField === 'DEGREE' && f.options && f.options.length > 0 && activeEdu[0]?.degree) {
-        const userDeg = activeEdu[0].degree.toLowerCase();
+      if (f.canonicalField === 'DEGREE' && f.options && f.options.length > 0) {
+        const targetEdu =
+          occurrenceIndex === 0
+            ? activeEdu.find((e) => e.level === 'ug') || activeEdu[0]
+            : activeEdu.find((e) => e.level === '12th' && e.degree && e.degree !== 'N/A') || activeEdu[occurrenceIndex];
+        const userDeg = (targetEdu?.degree || '').toLowerCase();
         for (const opt of f.options) {
           const optText = (opt.label || opt.value || '').toLowerCase();
           if (
@@ -372,27 +382,39 @@ export const SidePanel: React.FC = () => {
             val = opt.value || opt.label;
             break;
           }
+          if (
+            (userDeg.includes('12th') || userDeg.includes('high school') || userDeg.includes('secondary') || userDeg.includes('intermediate')) &&
+            (optText.includes('high school') || optText.includes('secondary') || optText.includes('intermediate'))
+          ) {
+            val = opt.value || opt.label;
+            break;
+          }
         }
       }
 
       // Intelligent Month option mapper for education dates
       if ((f.canonicalField === 'END_MONTH' || f.canonicalField === 'START_MONTH') && f.options && f.options.length > 0) {
-        const userMonth = f.canonicalField === 'END_MONTH' ? (activeEdu[0]?.endMonth || '06') : (activeEdu[0]?.startMonth || '08');
-        const monthNum = parseInt(userMonth, 10) || (f.canonicalField === 'END_MONTH' ? 6 : 8);
-        const monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-        const targetName = monthNames[monthNum - 1];
+        const eduRecord = activeEdu[occurrenceIndex] || (occurrenceIndex === 0 ? activeEdu[0] : null);
+        const userMonth = f.canonicalField === 'END_MONTH' ? eduRecord?.endMonth : eduRecord?.startMonth;
+        if (userMonth) {
+          const monthNum = parseInt(userMonth, 10);
+          if (!isNaN(monthNum) && monthNum >= 1 && monthNum <= 12) {
+            const monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+            const targetName = monthNames[monthNum - 1];
 
-        for (const opt of f.options) {
-          const optVal = (opt.value || '').toLowerCase().trim();
-          const optText = (opt.label || '').toLowerCase().trim();
-          if (
-            optVal === String(monthNum) ||
-            optVal === String(monthNum).padStart(2, '0') ||
-            optText.includes(targetName) ||
-            optVal.includes(targetName.slice(0, 3))
-          ) {
-            val = opt.value || opt.label;
-            break;
+            for (const opt of f.options) {
+              const optVal = (opt.value || '').toLowerCase().trim();
+              const optText = (opt.label || '').toLowerCase().trim();
+              if (
+                optVal === String(monthNum) ||
+                optVal === String(monthNum).padStart(2, '0') ||
+                optText.includes(targetName) ||
+                optVal.includes(targetName.slice(0, 3))
+              ) {
+                val = opt.value || opt.label;
+                break;
+              }
+            }
           }
         }
       }
@@ -434,11 +456,13 @@ export const SidePanel: React.FC = () => {
         for (const opt of f.options) {
           const optVal = (opt.value || '').toLowerCase().trim();
           const optText = (opt.label || '').toLowerCase().trim();
+          if (!optVal && !optText) continue;
+          if (optText.includes('select') || optText.includes('choose')) continue;
           if (
             optVal === targetCountry ||
             optText === targetCountry ||
             optText.includes(targetCountry) ||
-            targetCountry.includes(optText)
+            (targetCountry.length >= 4 && optVal.length >= 4 && targetCountry.includes(optText))
           ) {
             val = opt.value || opt.label;
             break;
@@ -448,16 +472,9 @@ export const SidePanel: React.FC = () => {
 
       // Intelligent State option mapper
       if (f.canonicalField === 'STATE' && f.options && f.options.length > 0 && activeProfile?.address?.state) {
-        const targetState = activeProfile.address.state.toLowerCase().trim();
+        const countryHint = activeProfile.address?.country;
         for (const opt of f.options) {
-          const optVal = (opt.value || '').toLowerCase().trim();
-          const optText = (opt.label || '').toLowerCase().trim();
-          if (
-            optVal === targetState ||
-            optText === targetState ||
-            optText.includes(targetState) ||
-            targetState.includes(optText)
-          ) {
+          if (matchSubdivisionOption(opt.value, opt.label, activeProfile.address.state, countryHint)) {
             val = opt.value || opt.label;
             break;
           }
@@ -493,10 +510,34 @@ export const SidePanel: React.FC = () => {
     setSelectedIds(selected);
   };
 
+  const formatDateMMYYYY = (dateStr: string): string => {
+    if (!dateStr) return '';
+    const trimmed = dateStr.trim();
+    if (/^\d{2}\/\d{4}$/.test(trimmed)) return trimmed;
+    const yyyyMm = trimmed.match(/^(\d{4})-(\d{2})$/);
+    if (yyyyMm) return `${yyyyMm[2]}/${yyyyMm[1]}`;
+    const yyyyMm2 = trimmed.match(/^(\d{4})\/(\d{2})$/);
+    if (yyyyMm2) return `${yyyyMm2[2]}/${yyyyMm2[1]}`;
+    const mmYyyy = trimmed.match(/^(\d{2})-(\d{4})$/);
+    if (mmYyyy) return `${mmYyyy[1]}/${mmYyyy[2]}`;
+    const monthNames = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+    const monthMatch = trimmed.match(/([a-zA-Z]+)[,\s]+(\d{4})/);
+    if (monthMatch) {
+      const mStr = monthMatch[1].toLowerCase().slice(0, 3);
+      const mIdx = monthNames.indexOf(mStr);
+      if (mIdx !== -1) {
+        const mm = String(mIdx + 1).padStart(2, '0');
+        return `${mm}/${monthMatch[2]}`;
+      }
+    }
+    return trimmed;
+  };
+
   const resolveProfileValue = (
     canonical: ApplicationField,
     p: UserProfile | null = profile,
-    edu: EducationRecord[] = educationList
+    edu: EducationRecord[] = educationList,
+    sectionIndex: number = 0
   ): string => {
     if (!p) return '';
     switch (canonical) {
@@ -516,6 +557,8 @@ export const SidePanel: React.FC = () => {
         return p.address.addressLine1 || '';
       case 'ADDRESS_LINE_2':
         return p.address.addressLine2 || '';
+      case 'ADDRESS_LINE_3':
+        return (p.address as any)?.addressLine3 || '';
       case 'CITY':
         return p.address.city || '';
       case 'STATE':
@@ -560,29 +603,76 @@ export const SidePanel: React.FC = () => {
       case 'RESUME_URL':
         return p.links?.resumeDriveUrl || (p.links as any)?.resumeUrl || '';
       case 'COLLEGE':
-        return edu[0]?.institution || '';
+        if (sectionIndex === 0) return edu[0]?.institution || '';
+        if (sectionIndex === 1) {
+          const sec = edu.find((e) => (e.level === '12th' || e.level === '10th') && e.institution && e.institution !== 'N/A');
+          return sec?.institution || '';
+        }
+        return '';
       case 'DEGREE':
-        return edu[0]?.degree || '';
+        if (sectionIndex === 0) return edu[0]?.degree || '';
+        if (sectionIndex === 1) {
+          const sec = edu.find((e) => e.level === '12th' && e.degree && e.degree !== 'N/A');
+          return sec?.degree || (sec ? 'High School Diploma' : '');
+        }
+        return '';
       case 'BRANCH':
-        return edu[0]?.branch || '';
+        if (sectionIndex === 0) return edu[0]?.branch || '';
+        if (sectionIndex === 1) {
+          const sec = edu.find((e) => e.level === '12th');
+          return sec?.branch && sec.branch !== 'General' && sec.branch !== 'N/A' ? sec.branch : '';
+        }
+        return '';
       case 'SKILLS':
         return skillsList.map((s) => s.name).join(', ');
       case 'CGPA':
-        return edu[0]?.cgpa || '';
+        if (sectionIndex === 0) return edu[0]?.cgpa || '';
+        if (sectionIndex === 1) {
+          const sec = edu.find((e) => e.level === '12th');
+          return sec?.percentage || sec?.cgpa || '';
+        }
+        return '';
       case 'GRADUATION_YEAR':
-        return edu[0]?.graduationYear?.toString() || '';
-      case 'START_MONTH':
-        return '08';
-      case 'START_YEAR':
-        return edu[0]?.graduationYear ? (parseInt(edu[0].graduationYear, 10) - 4).toString() : '2023';
-      case 'END_MONTH':
-        return '06';
-      case 'END_YEAR':
-        return edu[0]?.graduationYear?.toString() || '2027';
+        if (sectionIndex === 0) return edu[0]?.graduationYear?.toString() || '';
+        if (sectionIndex === 1) {
+          const sec = edu.find((e) => e.level === '12th');
+          return sec?.graduationYear ? sec.graduationYear.toString() : '';
+        }
+        return '';
+      case 'START_MONTH': {
+        const rec = edu[sectionIndex] || (sectionIndex === 0 ? edu[0] : null);
+        return rec?.startMonth || '';
+      }
+      case 'START_YEAR': {
+        const rec = edu[sectionIndex] || (sectionIndex === 0 ? edu[0] : null);
+        return rec?.startYear || '';
+      }
+      case 'END_MONTH': {
+        const rec = edu[sectionIndex] || (sectionIndex === 0 ? edu[0] : null);
+        return rec?.endMonth || '';
+      }
+      case 'END_YEAR': {
+        const rec = edu[sectionIndex] || (sectionIndex === 0 ? edu[0] : null);
+        return rec?.graduationYear?.toString() || '';
+      }
+      case 'JOB_TITLE':
+        return experienceList[sectionIndex]?.designation || '';
+      case 'COMPANY_NAME':
+        return experienceList[sectionIndex]?.companyName || '';
+      case 'JOB_LOCATION':
+        return (experienceList[sectionIndex] as any)?.location || p.address.city || '';
+      case 'JOB_START_DATE':
+        return formatDateMMYYYY(experienceList[sectionIndex]?.startDate || '');
+      case 'JOB_END_DATE':
+        return experienceList[sectionIndex]?.currentlyWorking ? '' : formatDateMMYYYY(experienceList[sectionIndex]?.endDate || '');
+      case 'ROLE_DESCRIPTION':
+        return experienceList[sectionIndex]?.description || experienceList[sectionIndex]?.responsibilities || '';
+      case 'CURRENTLY_WORKING':
+        return experienceList[sectionIndex]?.currentlyWorking ? 'true' : 'false';
       case 'EXPERIENCE':
         return experienceList[0] ? `${experienceList[0].designation} at ${experienceList[0].companyName}` : '';
       case 'NOTICE_PERIOD':
-        return p.preferences.noticePeriodDays || 'Immediate';
+        return p.preferences.noticePeriodDays || '';
       case 'EXPECTED_CTC':
         return p.preferences.expectedCompensation || '';
       case 'CURRENT_CTC':
@@ -2093,8 +2183,8 @@ export const SidePanel: React.FC = () => {
 
                     {renderRow('Work Authorization Status', profile?.preferences.workAuthorizationStatus, 'prf-auth')}
                     {renderRow('Requires Visa Sponsorship?', profile?.preferences.requiresVisaSponsorship ? 'Yes' : 'No', 'prf-visa')}
-                    {renderRow('Notice Period', profile?.preferences.noticePeriodDays || 'Immediate Joiner', 'prf-notice')}
-                    {renderRow('Preferred Work Model', profile?.preferences.workModel || 'Flexible', 'prf-model')}
+                    {renderRow('Notice Period', profile?.preferences.noticePeriodDays || 'Not Specified', 'prf-notice')}
+                    {renderRow('Preferred Work Model', profile?.preferences.workModel || 'Not Specified', 'prf-model')}
                     {profile?.preferences.preferredTitles && profile.preferences.preferredTitles.length > 0 && (
                       renderRow('Target Job Titles', profile.preferences.preferredTitles.join(', '), 'prf-titles')
                     )}
@@ -2103,7 +2193,7 @@ export const SidePanel: React.FC = () => {
                     )}
                     {renderRow('Expected Compensation', profile?.preferences.expectedCompensation, 'prf-expctc')}
                     {renderRow('Current Compensation', profile?.preferences.currentCompensation, 'prf-curctc')}
-                    {renderRow('Earliest Availability Date', profile?.preferences.availabilityDate || 'Immediate', 'prf-avail')}
+                    {renderRow('Earliest Availability Date', profile?.preferences.availabilityDate || 'Not Specified', 'prf-avail')}
                     {renderRow('Willing to Relocate?', profile?.preferences.willingToRelocate ? 'Yes' : 'No', 'prf-reloc')}
                     {profile?.preferences.veteranStatus && renderRow('Veteran Status', profile?.preferences.veteranStatus, 'prf-vet')}
                     {profile?.preferences.disabilityStatus && renderRow('Disability Disclosure', profile?.preferences.disabilityStatus, 'prf-disab')}

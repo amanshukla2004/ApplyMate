@@ -139,7 +139,7 @@ export class ResumeParserService {
     const personal = this.extractPersonal(lines, email);
     const address = this.extractAddress(text, lines);
     const education = this.extractEducation(text, lines);
-    const experience = this.extractExperience(text, lines);
+    const experience = this.extractExperience(text, lines, personal.fullName);
     const projects = this.extractProjects(lines, text);
     const skills = this.extractSkills(text);
 
@@ -416,12 +416,12 @@ export class ResumeParserService {
     if (institution || degree) {
       records.push({
         id: `edu-parsed-${Date.now()}`,
-        institution: institution || 'University',
-        degree: degree || 'B.Tech',
-        branch: branch || 'Computer Science',
-        startYear: startYear || '2023',
-        graduationYear: gradYear || '2027',
-        cgpa: cgpa || '8.5/10.0',
+        institution: institution || '',
+        degree: degree || '',
+        branch: branch || '',
+        startYear: startYear || '',
+        graduationYear: gradYear || '',
+        cgpa: cgpa || '',
       });
     }
 
@@ -754,7 +754,7 @@ export class ResumeParserService {
   // Experience Extraction
   // --------------------------------------------------------------------------
 
-  private static extractExperience(_text: string, lines: string[]): ExperienceRecord[] {
+  private static extractExperience(_text: string, lines: string[], candidateName?: string): ExperienceRecord[] {
     const records: ExperienceRecord[] = [];
 
     const jobTitleKeywords = [
@@ -789,6 +789,20 @@ export class ResumeParserService {
       return records; // If no explicit experience section, return empty to prevent false positives from projects
     }
 
+    const bioPhrases = [
+      'academic background',
+      'specialize in',
+      'building reliable',
+      'well-tested applications',
+      'clean design patterns',
+      'continuous learning',
+      'solve technical challenges',
+      'passionate about',
+      'seeking opportunities',
+      'student at',
+      'graduate of',
+    ];
+
     for (let i = startIndex; i < lines.length; i++) {
       const line = lines[i];
 
@@ -796,23 +810,38 @@ export class ResumeParserService {
         break;
       }
 
+      // Skip lines that are obviously personal statements or bio summaries
+      if (bioPhrases.some((phrase) => line.toLowerCase().includes(phrase))) {
+        continue;
+      }
+
       for (const title of jobTitleKeywords) {
         if (line.toLowerCase().includes(title.toLowerCase())) {
-          foundTitle = title;
-
+          let candidateComp = '';
           if (line.includes(' at ')) {
-            foundCompany = line.split(' at ')[1].split(/[-–|,]/)[0].trim();
+            candidateComp = line.split(' at ')[1].split(/[-–|,]/)[0].trim();
           } else if (line.includes(' | ')) {
             const parts = line.split(' | ');
-            foundCompany = parts[0].includes(title) ? parts[1].trim() : parts[0].trim();
+            candidateComp = parts[0].includes(title) ? parts[1].trim() : parts[0].trim();
           } else if (line.includes(' - ')) {
             const parts = line.split(' - ');
-            foundCompany = parts[0].includes(title) ? parts[1].trim() : parts[0].trim();
+            candidateComp = parts[0].includes(title) ? parts[1].trim() : parts[0].trim();
           }
+
+          // Validate company name does not match candidate's name or bio
+          if (candidateName && candidateComp.toLowerCase().includes(candidateName.toLowerCase())) {
+            continue;
+          }
+          if (bioPhrases.some((p) => candidateComp.toLowerCase().includes(p))) {
+            continue;
+          }
+
+          foundTitle = title;
+          foundCompany = candidateComp;
 
           const bullets = lines
             .slice(i + 1, i + 5)
-            .filter((l) => l.startsWith('•') || l.startsWith('-') || l.length > 30);
+            .filter((l) => (l.startsWith('•') || l.startsWith('-') || l.length > 30) && !bioPhrases.some((p) => l.toLowerCase().includes(p)));
           foundDesc = bullets.join(' ');
           break;
         }
@@ -826,11 +855,11 @@ export class ResumeParserService {
         companyName: foundCompany,
         designation: foundTitle,
         employmentType: foundTitle.toLowerCase().includes('intern') ? 'Internship' : 'Full-time',
-        startDate: '2023-01',
-        endDate: 'Present',
-        currentlyWorking: true,
-        description: foundDesc || 'Engineered scalable backend services and collaborated with cross-functional teams.',
-        technologies: ['Java', 'Spring Boot', 'SQL'],
+        startDate: '',
+        endDate: '',
+        currentlyWorking: false,
+        description: foundDesc || '',
+        technologies: [],
       });
     }
 

@@ -88,4 +88,43 @@ describe('FieldMatcher', () => {
     expect(r2.canonicalField).toBe('RESUME_URL');
     expect(r2.confidence).toBeGreaterThanOrEqual(0.85);
   });
+
+  it('correctly distinguishes Address Line 1, Address Line 2, and Address Line 3', () => {
+    const a1 = FieldMatcher.match('', '', 'Address Line 1 - Local');
+    expect(a1.canonicalField).toBe('ADDRESS');
+
+    const a2 = FieldMatcher.match('', '', 'Address Line 2 - Local');
+    expect(a2.canonicalField).toBe('ADDRESS_LINE_2');
+    expect(a2.canonicalField).not.toBe('ADDRESS');
+
+    const a3 = FieldMatcher.match('', '', 'Address Line 3 - Local');
+    expect(a3.canonicalField).toBe('ADDRESS_LINE_3');
+    expect(a3.canonicalField).not.toBe('ADDRESS');
+    expect(a3.canonicalField).not.toBe('ADDRESS_LINE_2');
+  });
+
+  it('never matches company name attributes to FULL_NAME', () => {
+    const res = FieldMatcher.match('companyName', 'company', 'Company *');
+    expect(res.canonicalField).toBe('COMPANY_NAME');
+    expect(res.canonicalField).not.toBe('FULL_NAME');
+    expect(res.canonicalField).not.toBe('FIRST_NAME');
+    expect(res.canonicalField).not.toBe('LAST_NAME');
+  });
+
+  it('correctly matches Minimum Pay to EXPECTED_CTC and never to ROLE_DESCRIPTION', () => {
+    const res = FieldMatcher.match('minPay', 'minimum_pay', 'Minimum Pay');
+    expect(res.canonicalField).toBe('EXPECTED_CTC');
+    expect(res.canonicalField).not.toBe('ROLE_DESCRIPTION');
+    expect(res.confidence).toBeGreaterThanOrEqual(0.8);
+  });
+
+  it('never matches compensation or salary fields to ROLE_DESCRIPTION or COVER_LETTER', () => {
+    const res1 = FieldMatcher.match('salary', 'desired_salary', 'Desired Salary');
+    expect(res1.canonicalField).not.toBe('ROLE_DESCRIPTION');
+    expect(res1.canonicalField).not.toBe('COVER_LETTER');
+
+    const res2 = FieldMatcher.match('payRate', 'pay_wage', 'Pay Wage');
+    expect(res2.canonicalField).not.toBe('ROLE_DESCRIPTION');
+    expect(res2.canonicalField).not.toBe('COVER_LETTER');
+  });
 });

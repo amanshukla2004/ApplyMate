@@ -103,7 +103,7 @@ export class LabelExtractor {
       }
     }
 
-    // 5. Robust hierarchical ancestor search (handles nested wrappers in Zoho Recruit, Greenhouse, Workday, Lever, Ashby)
+    // 5. Robust hierarchical ancestor search (handles nested wrappers in Zoho Recruit, Greenhouse, Workday, Lever, Ashby, Oracle)
     let current: HTMLElement | null = element.parentElement;
     let depth = 0;
     while (current && depth < 10 && current.tagName !== 'FORM' && current.tagName !== 'BODY') {
@@ -113,11 +113,20 @@ export class LabelExtractor {
       );
       if (labelChild) {
         const forAttr = labelChild.getAttribute('for');
-        if (!forAttr || !element.id || forAttr === element.id) {
+        const isImmediate = depth <= 2;
+        // In modern component frameworks (Oracle JET, Salesforce, React/Angular),
+        // forAttr might be "compId|input" or "compId-input" while element.id is "compId" or vice versa
+        const forMatchesOrNear =
+          !forAttr ||
+          !element.id ||
+          forAttr === element.id ||
+          (isImmediate && (forAttr.includes(element.id) || element.id.includes(forAttr)));
+
+        if (forMatchesOrNear) {
           const otherInputs = labelChild.querySelectorAll('input, select, textarea');
           if (otherInputs.length === 0 || labelChild.contains(element)) {
             const cleaned = this.cleanLabel(labelChild.textContent || '');
-            if (cleaned && cleaned.length < 300 && !this.isInvalidPlaceholder(cleaned)) {
+            if (cleaned && cleaned.length < 150 && !this.isInvalidPlaceholder(cleaned)) {
               return cleaned;
             }
           }
@@ -144,7 +153,7 @@ export class LabelExtractor {
             'label, [class*="label"], [class*="lbl"], [class*="title"], [class*="name"], [class*="prompt"], [class*="head"], [class*="question"], legend, th'
           );
           const text = cand?.textContent || (['LABEL', 'SPAN', 'DIV', 'P', 'TH', 'TD'].includes(prev.tagName) ? prev.textContent : null);
-          if (text && text.trim().length > 0 && text.trim().length < 300) {
+          if (text && text.trim().length > 0 && text.trim().length < 150) {
             const cleaned = this.cleanLabel(text);
             if (cleaned && !this.isInvalidPlaceholder(cleaned)) {
               return cleaned;
@@ -275,6 +284,26 @@ export class LabelExtractor {
     ];
     if (invalidKeywords.includes(norm)) return true;
     if (/^select\b/.test(norm) && norm.length < 15) return true;
+    if (this.isInstructionText(label)) return true;
+    return false;
+  }
+
+  static isInstructionText(text: string): boolean {
+    const lower = text.toLowerCase().trim();
+    if (lower.length > 60) {
+      if (
+        lower.includes('please enter your') ||
+        lower.includes('work preferences') ||
+        lower.includes('these fields are not required') ||
+        lower.includes('these fields are optional') ||
+        lower.includes('fields marked with') ||
+        lower.includes('including your preferences') ||
+        lower.includes('all fields are') ||
+        lower.includes('do not include')
+      ) {
+        return true;
+      }
+    }
     return false;
   }
 

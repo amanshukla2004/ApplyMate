@@ -447,7 +447,7 @@ export class AIService {
   /**
    * Retrieves matching answer from candidate's curated AnswerBank via token overlap.
    */
-  private findBestAnswerBankMatch(qNorm: string, answers: SavedAnswer[]): GeneratedAnswerResult | null {
+  public findBestAnswerBankMatch(qNorm: string, answers: SavedAnswer[]): GeneratedAnswerResult | null {
     if (!answers || answers.length === 0) return null;
 
     const qTokens = new Set(this.tokenize(qNorm));
@@ -502,20 +502,8 @@ export class AIService {
     projects: ProjectRecord[],
     experience: ExperienceRecord[],
     education: EducationRecord[],
-    options?: { label: string; value: string }[]
+    _options?: { label: string; value: string }[]
   ): GeneratedAnswerResult {
-    // 1. If multiple choice options exist and it's a short question, pick best option
-    if (options && options.length > 0) {
-      const firstOpt = options.find((o) => o.value && o.value !== '');
-      if (firstOpt) {
-        return {
-          answer: firstOpt.value || firstOpt.label,
-          confidence: 0.80,
-          groundedIn: ['Form Select Options'],
-        };
-      }
-    }
-
     // 2. Rank candidate projects and experience using semantic keyword relevance
     const qTokens = this.tokenize(qNorm);
     const rankedProjects = this.rankProjectsForQuestion(qTokens, projects);
@@ -722,13 +710,11 @@ export class AIService {
       };
     }
 
-    // 6. Grounded General Profile Answer (Never generic fluff)
-    const name = profile.personal.fullName || 'As a Software Engineer';
-    const eduInstitution = edu ? ` with an academic background from ${edu.institution}` : '';
+    // If no specific question intent or project matches, leave it blank (never hallucinate general filler)
     return {
-      answer: `${name}${eduInstitution}, I specialize in building reliable, well-tested applications. I apply clean design patterns, proactive debugging, and continuous learning to solve technical challenges and deliver high-impact results for engineering teams.`,
-      confidence: 0.78,
-      groundedIn: ['Candidate Academic Profile'],
+      answer: '',
+      confidence: 0,
+      groundedIn: [],
     };
   }
 

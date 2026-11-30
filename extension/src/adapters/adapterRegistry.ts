@@ -7,6 +7,7 @@ import { LinkedInAdapter } from './linkedin/LinkedInAdapter';
 import { GoogleFormsAdapter } from './google/GoogleFormsAdapter';
 import { AshbyAdapter } from './ashby/AshbyAdapter';
 import { ZohoRecruitAdapter } from './zohorecruit/ZohoRecruitAdapter';
+import { OracleCloudAdapter } from './oracle/OracleCloudAdapter';
 
 export class AdapterRegistry {
   private adapters: FormAdapter[] = [
@@ -16,6 +17,7 @@ export class AdapterRegistry {
     new AshbyAdapter(),
     new ZohoRecruitAdapter(),
     new WorkdayAdapter(),
+    new OracleCloudAdapter(),
     new LinkedInAdapter(),
   ];
 

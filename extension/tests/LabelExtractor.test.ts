@@ -170,4 +170,22 @@ describe('LabelExtractor', () => {
     expect(LabelExtractor.extractLabel(in1)).toBe('LinkedIn');
     expect(LabelExtractor.extractLabel(in2)).toBe('Facebook');
   });
+
+  it('extracts correct label and ignores long container instruction paragraphs', () => {
+    document.body.innerHTML = `
+      <div class="work-preferences-container">
+        <p class="instructions-prompt">
+          Please enter your work preferences, including your preferences for domestic and international travel, willingness to relocate, and preferred minimum pay wage, pay currency and pay frequency. These fields are not required.
+        </p>
+        <div class="oj-text-field-container">
+          <label for="min-pay-comp|input">Minimum Pay</label>
+          <input id="min-pay-comp" type="text" />
+        </div>
+      </div>
+    `;
+    const input = document.getElementById('min-pay-comp')!;
+    const label = LabelExtractor.extractLabel(input);
+    expect(label).toBe('Minimum Pay');
+    expect(label).not.toContain('Please enter your work preferences');
+  });
 });

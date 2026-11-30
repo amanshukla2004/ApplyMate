@@ -73,6 +73,8 @@ export class FieldMatcher {
         if (field === 'LAST_NAME' && (normAuto === 'family-name' || normAuto === 'lname')) score = Math.max(score, 0.95);
         if (field === 'ADDRESS' && normAuto.includes('address-line1')) score = Math.max(score, 0.95);
         if (field === 'CITY' && normAuto.includes('address-level2')) score = Math.max(score, 0.95);
+        if (field === 'STATE' && (normAuto.includes('address-level1') || normAuto === 'state' || normAuto.includes('province'))) score = Math.max(score, 0.95);
+        if (field === 'COUNTRY' && (normAuto.includes('country') || normAuto === 'country-name')) score = Math.max(score, 0.95);
         if (field === 'ZIP_CODE' && normAuto.includes('postal-code')) score = Math.max(score, 0.95);
       }
 
@@ -91,10 +93,77 @@ export class FieldMatcher {
           }
         }
 
+        // Prevent candidate name fields from matching company name, school name, etc.
+        if (
+          (field === 'FULL_NAME' || field === 'FIRST_NAME' || field === 'LAST_NAME' || field === 'PREFERRED_NAME') &&
+          (normName.includes('company') ||
+            normName.includes('employer') ||
+            normLabel.includes('company') ||
+            normLabel.includes('employer') ||
+            normId.includes('company') ||
+            normId.includes('employer') ||
+            normName.includes('school') ||
+            normLabel.includes('school') ||
+            normName.includes('college') ||
+            normLabel.includes('college'))
+        ) {
+          continue;
+        }
+
+        // Prevent Address Line 1 from matching Address Line 2 or Address Line 3
+        if (field === 'ADDRESS') {
+          if (
+            normLabel.includes('line 2') ||
+            normLabel.includes('line 3') ||
+            normLabel.includes('line2') ||
+            normLabel.includes('line3') ||
+            normName.includes('line2') ||
+            normName.includes('line3') ||
+            normName.includes('line_2') ||
+            normName.includes('line_3') ||
+            normId.includes('line2') ||
+            normId.includes('line3') ||
+            normId.includes('line_2') ||
+            normId.includes('line_3')
+          ) {
+            continue;
+          }
+        }
+
+        // Prevent Address Line 2 from matching Address Line 3
+        if (field === 'ADDRESS_LINE_2') {
+          if (
+            normLabel.includes('line 3') ||
+            normLabel.includes('line3') ||
+            normName.includes('line3') ||
+            normName.includes('line_3') ||
+            normId.includes('line3') ||
+            normId.includes('line_3')
+          ) {
+            continue;
+          }
+        }
+
+        // Prevent narrative fields (ROLE_DESCRIPTION, COVER_LETTER) from matching pay, salary, or compensation fields
+        if (field === 'ROLE_DESCRIPTION' || field === 'COVER_LETTER') {
+          const isPayOrSalary =
+            /(pay|salary|wage|compensation|ctc|remuneration|stipend)/i.test(label) ||
+            /(pay|salary|wage|compensation|ctc|remuneration|stipend)/i.test(name) ||
+            /(pay|salary|wage|compensation|ctc|remuneration|stipend)/i.test(id) ||
+            /(pay|salary|wage|compensation|ctc|remuneration|stipend)/i.test(placeholder);
+          if (isPayOrSalary) {
+            continue;
+          }
+        }
+
         // Exact match on Name
         if (normName === normAlias) {
           score = Math.max(score, 0.90);
         } else if (aliasLen > 3 && normName.includes(normAlias)) {
+          // Do not let generic "name" alias match "companyname" or "schoolname"
+          if (normAlias === 'name' && (normName.includes('company') || normName.includes('school') || normName.includes('college'))) {
+            continue;
+          }
           score = Math.max(score, 0.75);
         }
 

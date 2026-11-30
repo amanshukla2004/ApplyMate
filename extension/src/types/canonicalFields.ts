@@ -7,6 +7,7 @@ export type ApplicationField =
   | 'PHONE'
   | 'ADDRESS'
   | 'ADDRESS_LINE_2'
+  | 'ADDRESS_LINE_3'
   | 'CITY'
   | 'STATE'
   | 'COUNTRY'
@@ -39,6 +40,13 @@ export type ApplicationField =
   | 'END_YEAR'
   | 'SKILLS'
   | 'EXPERIENCE'
+  | 'JOB_TITLE'
+  | 'COMPANY_NAME'
+  | 'JOB_LOCATION'
+  | 'JOB_START_DATE'
+  | 'JOB_END_DATE'
+  | 'ROLE_DESCRIPTION'
+  | 'CURRENTLY_WORKING'
   | 'NOTICE_PERIOD'
   | 'CURRENT_CTC'
   | 'EXPECTED_CTC'
@@ -149,7 +157,15 @@ export const CANONICAL_FIELDS: Record<ApplicationField, CanonicalFieldDefinition
     displayLabel: 'Address Line 2',
     category: 'address',
     dataType: 'text',
-    aliases: ['address line 2', 'address 2', 'address2', 'apt', 'suite', 'unit'],
+    aliases: ['address line 2', 'address 2', 'address2', 'apt', 'suite', 'unit', 'address line 2 - local'],
+    sensitive: false,
+  },
+  ADDRESS_LINE_3: {
+    id: 'ADDRESS_LINE_3',
+    displayLabel: 'Address Line 3',
+    category: 'address',
+    dataType: 'text',
+    aliases: ['address line 3', 'address 3', 'address3', 'address line 3 - local'],
     sensitive: false,
   },
   CITY: {
@@ -165,7 +181,23 @@ export const CANONICAL_FIELDS: Record<ApplicationField, CanonicalFieldDefinition
     displayLabel: 'State / Province',
     category: 'address',
     dataType: 'text',
-    aliases: ['state', 'province', 'region', 'state/province'],
+    aliases: [
+      'state',
+      'province',
+      'region',
+      'state/province',
+      'state / province',
+      'state/territory',
+      'state / territory',
+      'state province region',
+      'country subdivision',
+      'countrysubdivision',
+      'subdivision',
+      'state or province',
+      'stateprovince',
+      'administrative area',
+      'county',
+    ],
     sensitive: false,
   },
   COUNTRY: {
@@ -173,7 +205,7 @@ export const CANONICAL_FIELDS: Record<ApplicationField, CanonicalFieldDefinition
     displayLabel: 'Country',
     category: 'address',
     dataType: 'text',
-    aliases: ['country', 'nation', 'country of residence'],
+    aliases: ['country', 'nation', 'country of residence', 'country/region', 'country / region', 'countryregion'],
     sensitive: false,
   },
   ZIP_CODE: {
@@ -454,7 +486,127 @@ export const CANONICAL_FIELDS: Record<ApplicationField, CanonicalFieldDefinition
     displayLabel: 'Total Experience (Years)',
     category: 'experience',
     dataType: 'text',
-    aliases: ['total experience', 'years of experience', 'experience years', 'relevant experience', 'work experience'],
+    aliases: ['total experience', 'years of experience', 'experience years', 'relevant experience', 'work experience (years)'],
+    sensitive: false,
+  },
+  JOB_TITLE: {
+    id: 'JOB_TITLE',
+    displayLabel: 'Job Title / Position',
+    category: 'experience',
+    dataType: 'text',
+    aliases: [
+      'job title',
+      'title',
+      'position',
+      'designation',
+      'role title',
+      'role',
+      'current title',
+      'previous title',
+      'job position',
+      'work title',
+    ],
+    sensitive: false,
+  },
+  COMPANY_NAME: {
+    id: 'COMPANY_NAME',
+    displayLabel: 'Company / Employer Name',
+    category: 'experience',
+    dataType: 'text',
+    aliases: [
+      'company',
+      'company name',
+      'employer',
+      'organization',
+      'employer name',
+      'current employer',
+      'previous employer',
+      'company / organization',
+      'work company',
+    ],
+    sensitive: false,
+  },
+  JOB_LOCATION: {
+    id: 'JOB_LOCATION',
+    displayLabel: 'Job / Office Location',
+    category: 'experience',
+    dataType: 'text',
+    aliases: [
+      'job location',
+      'work location',
+      'company location',
+      'office location',
+      'employment location',
+    ],
+    sensitive: false,
+  },
+  JOB_START_DATE: {
+    id: 'JOB_START_DATE',
+    displayLabel: 'Work Start Date (From)',
+    category: 'experience',
+    dataType: 'text',
+    aliases: [
+      'from',
+      'start date',
+      'from date',
+      'employment start date',
+      'job start date',
+      'work start date',
+      'start mm/yyyy',
+      'from mm/yyyy',
+      'start month/year',
+    ],
+    sensitive: false,
+  },
+  JOB_END_DATE: {
+    id: 'JOB_END_DATE',
+    displayLabel: 'Work End Date (To)',
+    category: 'experience',
+    dataType: 'text',
+    aliases: [
+      'to',
+      'end date',
+      'to date',
+      'employment end date',
+      'job end date',
+      'work end date',
+      'end mm/yyyy',
+      'to mm/yyyy',
+      'end month/year',
+    ],
+    sensitive: false,
+  },
+  ROLE_DESCRIPTION: {
+    id: 'ROLE_DESCRIPTION',
+    displayLabel: 'Role Description / Responsibilities',
+    category: 'experience',
+    dataType: 'textarea',
+    aliases: [
+      'role description',
+      'job description',
+      'work description',
+      'responsibilities',
+      'duties',
+      'summary of duties',
+      'experience description',
+      'job responsibilities',
+    ],
+    sensitive: false,
+  },
+  CURRENTLY_WORKING: {
+    id: 'CURRENTLY_WORKING',
+    displayLabel: 'Currently Work Here',
+    category: 'experience',
+    dataType: 'select',
+    aliases: [
+      'i currently work here',
+      'currently work here',
+      'current job',
+      'present employer',
+      'is current',
+      'currently employed',
+      'presently working here',
+    ],
     sensitive: false,
   },
   NOTICE_PERIOD: {
@@ -478,7 +630,20 @@ export const CANONICAL_FIELDS: Record<ApplicationField, CanonicalFieldDefinition
     displayLabel: 'Expected Compensation / CTC',
     category: 'preferences',
     dataType: 'text',
-    aliases: ['expected ctc', 'expected salary', 'desired salary', 'salary expectation', 'compensation expectations'],
+    aliases: [
+      'expected ctc',
+      'expected salary',
+      'desired salary',
+      'salary expectation',
+      'compensation expectations',
+      'minimum pay',
+      'pay wage',
+      'preferred minimum pay',
+      'base pay',
+      'desired pay',
+      'minimum compensation',
+      'expected compensation',
+    ],
     sensitive: true,
   },
   WORK_AUTHORIZATION: {

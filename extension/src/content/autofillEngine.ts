@@ -1,5 +1,6 @@
 import { FillResult } from '../types/messaging';
 import { domScanner } from './domScanner';
+import { matchSubdivisionOption } from '../data/subdivisions';
 
 export class AutofillEngine {
   async fillField(fieldId: string, value: string): Promise<FillResult> {
@@ -164,8 +165,39 @@ export class AutofillEngine {
           break;
         }
       }
-      if (optText.includes(normTarget) || normTarget.includes(optText)) {
+      if (
+        normTarget &&
+        optText &&
+        optText.length >= 3 &&
+        !optText.includes('select') &&
+        !optText.includes('choose') &&
+        (optText.includes(normTarget) || (normTarget.length >= 4 && normTarget.includes(optText)))
+      ) {
         if (matchedIndex === -1) matchedIndex = i;
+      }
+    }
+
+    // State / Province subdivision-aware matching (e.g. matching UP <-> Uttar Pradesh, CA <-> California)
+    if (matchedIndex === -1) {
+      const isStateSelect =
+        select.name.toLowerCase().includes('state') ||
+        select.name.toLowerCase().includes('province') ||
+        select.name.toLowerCase().includes('subdivision') ||
+        select.name.toLowerCase().includes('region') ||
+        select.id.toLowerCase().includes('state') ||
+        select.id.toLowerCase().includes('province') ||
+        select.id.toLowerCase().includes('subdivision') ||
+        select.id.toLowerCase().includes('region') ||
+        select.closest('[class*="state"], [class*="province"], [class*="region"]') !== null;
+
+      if (isStateSelect) {
+        for (let i = 0; i < select.options.length; i++) {
+          const opt = select.options[i];
+          if (matchSubdivisionOption(opt.value, opt.text, targetValue)) {
+            matchedIndex = i;
+            break;
+          }
+        }
       }
     }
 

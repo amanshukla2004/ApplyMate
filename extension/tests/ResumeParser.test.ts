@@ -145,6 +145,28 @@ https://blogwho.onrender.com/
     expect(parsed.projects[1].githubUrl).toContain('Agentic_blog_generation_Saas');
     expect(parsed.projects[1].liveUrl).toContain('blogwho.onrender.com');
     expect(parsed.projects[1].detailedDescription).toContain('role-scoped access control');
+
+    // Freshers without formal employment experience should not have false-positive experience records
+    expect(parsed.experience.length).toBe(0);
+  });
+
+  it('rejects candidate bio phrases and candidate name from becoming an Experience record', () => {
+    const resumeWithBioUnderExp = `
+Aman Shukla
+work.amanshukla2004@gmail.com | +91 7983163187
+
+EXPERIENCE
+Aman Shukla with an academic background from JSS Academy of Technical Education, I specialize in building reliable applications.
+Software Engineer | Aman Shukla
+• Built web application features
+
+EDUCATION
+JSS Academy of Technical Education
+B.Tech
+    `;
+    const parsed = ResumeParserService.parse(resumeWithBioUnderExp);
+    // Company name should not match candidate name Aman Shukla or bio phrases
+    expect(parsed.experience.some((e) => e.companyName.toLowerCase().includes('aman shukla'))).toBe(false);
   });
 });
 
