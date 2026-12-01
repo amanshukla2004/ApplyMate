@@ -12,11 +12,73 @@ export interface ISavedJobRepository {
 }
 
 export class SavedJobRepository implements ISavedJobRepository {
+  private normalizeKey(str?: string | null): string {
+    return (str || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  }
+
+  private normalizeUrl(url?: string | null): string {
+    return (url || '').trim().toLowerCase().replace(/\/+$/, '');
+  }
+
+  private isDuplicate(a: SavedJobRecord, b: SavedJobRecord): boolean {
+    if (a.id === b.id) return false;
+    const rawA = this.normalizeKey(a.rawText);
+    const rawB = this.normalizeKey(b.rawText);
+    if (rawA && rawB && rawA === rawB) return true;
+
+    const urlA = this.normalizeUrl(a.formLink);
+    const urlB = this.normalizeUrl(b.formLink);
+    if (urlA && urlB && urlA === urlB) return true;
+
+    return false;
+  }
+
+  private statusPriority(status: SavedJobRecord['status']): number {
+    switch (status) {
+      case 'applied':
+        return 3;
+      case 'to-apply':
+        return 2;
+      case 'needs-review':
+        return 1;
+      default:
+        return 0;
+    }
+  }
+
   async getAll(): Promise<SavedJobRecord[]> {
     const list = await indexedDBClient.getAll<SavedJobRecord>(STORES.SAVED_JOBS);
 
+    // Deduplicate any pre-existing duplicate entries in IndexedDB
+    const unique: SavedJobRecord[] = [];
+    const duplicateIdsToDelete: string[] = [];
+
+    for (const job of list) {
+      const existingIdx = unique.findIndex((u) => this.isDuplicate(u, job));
+      if (existingIdx === -1) {
+        unique.push(job);
+      } else {
+        const existing = unique[existingIdx];
+        const keepNew =
+          this.statusPriority(job.status) > this.statusPriority(existing.status) ||
+          (this.statusPriority(job.status) === this.statusPriority(existing.status) &&
+            new Date(job.updatedAt).getTime() > new Date(existing.updatedAt).getTime());
+
+        if (keepNew) {
+          duplicateIdsToDelete.push(existing.id);
+          unique[existingIdx] = job;
+        } else {
+          duplicateIdsToDelete.push(job.id);
+        }
+      }
+    }
+
+    for (const dupId of duplicateIdsToDelete) {
+      indexedDBClient.delete(STORES.SAVED_JOBS, dupId).catch(() => {});
+    }
+
     // Retroactive Auto-Healing: Backfill missing jobTitle, company, and form types for existing records
-    const healed = list.map((job) => {
+    const healed = unique.map((job) => {
       if (!job.jobTitle || !job.company || (job.type === 'other' && job.formLink)) {
         try {
           const derived = JobExtractorService.extractHeuristically(job.rawText);
@@ -54,6 +116,24 @@ export class SavedJobRepository implements ISavedJobRepository {
   }
 
   async save(job: SavedJobRecord): Promise<SavedJobRecord> {
+    const existingList = await indexedDBClient.getAll<SavedJobRecord>(STORES.SAVED_JOBS);
+    const duplicate = existingList.find((item) => this.isDuplicate(item, job));
+
+    if (duplicate) {
+      const merged: SavedJobRecord = {
+        ...duplicate,
+        ...job,
+        id: duplicate.id,
+        createdAt: duplicate.createdAt,
+        updatedAt: new Date().toISOString(),
+        status:
+          this.statusPriority(duplicate.status) >= this.statusPriority(job.status)
+            ? duplicate.status
+            : job.status,
+      };
+      return indexedDBClient.put<SavedJobRecord>(STORES.SAVED_JOBS, merged);
+    }
+
     return indexedDBClient.put<SavedJobRecord>(STORES.SAVED_JOBS, job);
   }
 

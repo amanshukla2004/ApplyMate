@@ -284,9 +284,9 @@ export const Popup: React.FC = () => {
 
       await savedJobRepository.save(savedJobRec);
 
-      // Trigger background AI extraction if chrome runtime is available
+      // Enrich the saved record in background without creating a duplicate entry
       if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
-        chrome.runtime.sendMessage({ type: 'SAVE_RAW_JOB', data: { text } }, () => {});
+        chrome.runtime.sendMessage({ type: 'RERUN_JOB_EXTRACTION', id: newJobId }, () => {});
       }
 
       await applicationService.saveApplication({

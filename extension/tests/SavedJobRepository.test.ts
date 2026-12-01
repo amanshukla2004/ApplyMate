@@ -104,4 +104,35 @@ describe('SavedJobRepository', () => {
     const retrieved = await savedJobRepository.getById('job-del');
     expect(retrieved).toBeNull();
   });
+
+  it('deduplicates when saving a job with the same rawText or formLink', async () => {
+    const first = createDummyJob('job-first', 'Backend Engineer', '2026-12-01T10:00:00.000Z');
+    first.formLink = 'https://forms.gle/abc123';
+    await savedJobRepository.save(first);
+
+    const second = createDummyJob('job-second', 'Backend Engineer', '2026-12-01T10:01:00.000Z');
+    second.formLink = 'https://forms.gle/abc123/';
+    second.status = 'needs-review';
+    await savedJobRepository.save(second);
+
+    const all = await savedJobRepository.getAll();
+    expect(all.length).toBe(1);
+    expect(all[0].id).toBe('job-first');
+    expect(all[0].status).toBe('to-apply');
+  });
+
+  it('cleans up pre-existing duplicate entries during getAll()', async () => {
+    const needsReview = createDummyJob('job-dup-1', 'Intern', '2026-12-01T10:00:00.000Z');
+    needsReview.status = 'needs-review';
+    const toApply = createDummyJob('job-dup-2', 'Intern', '2026-12-01T10:00:05.000Z');
+    toApply.status = 'to-apply';
+
+    await indexedDBClient.put('saved_jobs', needsReview);
+    await indexedDBClient.put('saved_jobs', toApply);
+
+    const all = await savedJobRepository.getAll();
+    expect(all.length).toBe(1);
+    expect(all[0].id).toBe('job-dup-2');
+    expect(all[0].status).toBe('to-apply');
+  });
 });
