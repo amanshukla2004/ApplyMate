@@ -500,7 +500,7 @@ async function executeAutofillFromProfile(passedProfileData?: {
       return { filledCount: 0, error: 'Profile not available' };
     }
 
-    const { profile, edu = [], exp = [], skills = [], answers = [] } = profileData;
+    const { profile, edu = [], exp = [], skills = [], answers = [], projects = [] } = profileData;
 
     // Check if profile has any actual personal data
     const p = profile?.personal;
@@ -533,7 +533,7 @@ async function executeAutofillFromProfile(passedProfileData?: {
       canonicalCounters[cField] = occurrenceIndex + 1;
 
       const sectionIndex = getFieldSectionIndex(f.id, occurrenceIndex);
-      let val = resolveCanonicalValue(f.canonicalField, profile, edu, exp, skills, sectionIndex);
+      let val = resolveCanonicalValue(f.canonicalField, profile, edu, exp, skills, sectionIndex, projects);
 
       // Intelligent Degree option mapper
       if (f.canonicalField === 'DEGREE' && f.options && f.options.length > 0) {
@@ -698,6 +698,41 @@ async function executeAutofillFromProfile(passedProfileData?: {
         }
       }
 
+      // Intelligent Notice Period / Availability option mapper
+      if (f.canonicalField === 'NOTICE_PERIOD' && f.options && f.options.length > 0) {
+        const days = parseInt(val || '0', 10);
+        let targetHint = (val || 'immediate').toLowerCase();
+        if (!isNaN(days)) {
+          if (days === 0) targetHint = 'immediately';
+          else if (days <= 15) targetHint = '15 days';
+          else if (days <= 30) targetHint = '30 days';
+          else if (days <= 60) targetHint = '60 days';
+          else targetHint = 'more than 60';
+        }
+        const matchedOpt = f.options.find((opt) => {
+          const l = (opt.label || opt.value || '').toLowerCase();
+          return l.includes(targetHint) || (targetHint === 'immediately' && l.includes('immediate'));
+        });
+        if (matchedOpt) val = matchedOpt.value || matchedOpt.label;
+      }
+
+      // Intelligent Studying / Working status option mapper
+      if (f.canonicalField === 'CURRENTLY_WORKING' && f.options && f.options.length > 0) {
+        const hasStudentOpt = f.options.some((o) => (o.label || '').toLowerCase().includes('student'));
+        if (hasStudentOpt) {
+          const isWorking = exp?.some((e: any) => e.currentlyWorking && e.employmentType === 'Full-time');
+          const ug = edu?.find((e: any) => e.level === 'ug' || e.level === 'pg') || edu?.[0];
+          const gradYear = parseInt(String(ug?.graduationYear || ''), 10);
+          const targetStatus = isWorking
+            ? 'working professional'
+            : !isNaN(gradYear) && gradYear <= new Date().getFullYear()
+              ? 'recently graduated'
+              : 'student';
+          const matchedOpt = f.options.find((o) => (o.label || '').toLowerCase().includes(targetStatus));
+          if (matchedOpt) val = matchedOpt.value || matchedOpt.label;
+        }
+      }
+
       // Choice options value reconciliation (e.g. Yes -> 1/true/Yes, or matching dropdown option)
       if (f.options && f.options.length > 0) {
         if (val) {
@@ -859,7 +894,8 @@ function resolveCanonicalValue(
   edu: any[],
   exp: any[],
   skills: any[],
-  sectionIndex: number = 0
+  sectionIndex: number = 0,
+  projects: any[] = []
 ): string {
   if (!profile || !canonical) return '';
   switch (canonical) {
@@ -1132,6 +1168,32 @@ function resolveCanonicalValue(
       return profile.preferences?.veteranStatus || '';
     case 'DISABILITY_STATUS':
       return profile.preferences?.disabilityStatus || '';
+    case 'DEGREE_AND_SPECIALIZATION': {
+      const ug = edu?.find((e: any) => e.level === 'ug' || e.level === 'pg') || edu?.[0];
+      if (!ug?.degree) return '';
+      return ug.branch && ug.branch !== 'N/A' ? `${ug.degree} in ${ug.branch}` : ug.degree;
+    }
+    case 'POSITION_APPLIED':
+      return profile.preferences?.preferredTitles?.[0] || 'Software Engineer';
+    case 'EXPERIENCE_LEVEL': {
+      const hasFullTime = exp?.some((e: any) => e.employmentType === 'Full-time');
+      const hasIntern = exp?.some((e: any) => e.employmentType === 'Internship');
+      if (hasFullTime) return '1–2 years';
+      if (hasIntern) return 'Internship experience';
+      return 'Fresher';
+    }
+    case 'PROJECT_1_LIVE_URL':
+      return projects[0]?.liveUrl || '';
+    case 'PROJECT_1_GITHUB_URL':
+      return projects[0]?.githubUrl || '';
+    case 'PROJECT_1_TECH_STACK':
+      return projects[0]?.technologies?.join(', ') || '';
+    case 'PROJECT_2_LIVE_URL':
+      return projects[1]?.liveUrl || '';
+    case 'PROJECT_2_GITHUB_URL':
+      return projects[1]?.githubUrl || '';
+    case 'PROJECT_2_TECH_STACK':
+      return projects[1]?.technologies?.join(', ') || '';
     default: {
       if (canonical && profile.links?.otherLinks) {
         const norm = canonical.toLowerCase();

@@ -204,16 +204,38 @@ export class ResumeParserService {
       }
     }
 
+    // Scan for Coding Profiles (LeetCode, Codeforces, CodeChef, GFG, HackerRank)
+    const leetcodeMatch = text.match(/(?:https?:\/\/)?(?:www\.)?leetcode\.com\/(?:u\/|profile\/)?([a-zA-Z0-9_.-]+)/i);
+    if (leetcodeMatch && !/^(problems|contest|discuss|explore|interview)$/i.test(leetcodeMatch[1])) {
+      links.leetcodeUrl = leetcodeMatch[0].startsWith('http') ? leetcodeMatch[0] : `https://${leetcodeMatch[0]}`;
+    }
+
+    const codeforcesMatch = text.match(/(?:https?:\/\/)?(?:www\.)?codeforces\.com\/profile\/([a-zA-Z0-9_.-]+)/i);
+    if (codeforcesMatch) {
+      links.codeforcesUrl = codeforcesMatch[0].startsWith('http') ? codeforcesMatch[0] : `https://${codeforcesMatch[0]}`;
+    }
+
+    const codechefMatch = text.match(/(?:https?:\/\/)?(?:www\.)?codechef\.com\/users\/([a-zA-Z0-9_.-]+)/i);
+    if (codechefMatch) {
+      links.codechefUrl = codechefMatch[0].startsWith('http') ? codechefMatch[0] : `https://${codechefMatch[0]}`;
+    }
+
+    const gfgMatch = text.match(/(?:https?:\/\/)?(?:www\.|auth\.)?geeksforgeeks\.org\/user\/([a-zA-Z0-9_.-]+)/i);
+    if (gfgMatch) {
+      links.gfgUrl = gfgMatch[0].startsWith('http') ? gfgMatch[0] : `https://${gfgMatch[0]}`;
+    }
+
+    const hackerrankMatch = text.match(/(?:https?:\/\/)?(?:www\.)?hackerrank\.com\/(?:profile\/)?([a-zA-Z0-9_.-]+)/i);
+    if (hackerrankMatch && !/^(domains|contests|leaderboard|jobs)$/i.test(hackerrankMatch[1])) {
+      links.hackerrankUrl = hackerrankMatch[0].startsWith('http') ? hackerrankMatch[0] : `https://${hackerrankMatch[0]}`;
+    }
+
     // Scan for Portfolio or personal website
     const portfolioMatch = text.match(/(?:https?:\/\/)?([a-zA-Z0-9_\-.]+\.(?:dev|me|io|portfolio|page|site))\b/i);
     if (portfolioMatch && !portfolioMatch[0].includes('linkedin') && !portfolioMatch[0].includes('github')) {
       links.portfolioUrl = portfolioMatch[0].startsWith('http') ? portfolioMatch[0] : `https://${portfolioMatch[0]}`;
-    } else {
-      // Look for LeetCode profile as career link fallback
-      const leetcodeMatch = text.match(/(?:https?:\/\/)?(?:www\.)?leetcode\.com\/u\/[a-zA-Z0-9_.-]+/i);
-      if (leetcodeMatch) {
-        links.portfolioUrl = leetcodeMatch[0].startsWith('http') ? leetcodeMatch[0] : `https://${leetcodeMatch[0]}`;
-      }
+    } else if (links.leetcodeUrl) {
+      links.portfolioUrl = links.leetcodeUrl;
     }
 
     return links;
@@ -414,8 +436,21 @@ export class ResumeParserService {
     }
 
     if (institution || degree) {
+      let level: '10th' | '12th' | 'ug' | 'pg' | 'other' = 'ug';
+      const degLower = (degree || '').toLowerCase();
+      if (/master|m\.?tech|mba|mca|m\.?s|postgraduate|ph\.?d/i.test(degLower)) {
+        level = 'pg';
+      } else if (/b\.?tech|b\.?e|bachelor|b\.?s|bca|undergraduate/i.test(degLower)) {
+        level = 'ug';
+      } else if (/12th|intermediate|higher secondary/i.test(degLower)) {
+        level = '12th';
+      } else if (/10th|secondary|matric/i.test(degLower)) {
+        level = '10th';
+      }
+
       records.push({
         id: `edu-parsed-${Date.now()}`,
+        level,
         institution: institution || '',
         degree: degree || '',
         branch: branch || '',
@@ -545,8 +580,27 @@ export class ResumeParserService {
       currentProject.technologies = Array.from(currentTechSet);
     };
 
-    for (let i = projHeaderIdx + 1; i < lines.length; i++) {
-      const line = lines[i];
+    const rawProjectLines = lines.slice(projHeaderIdx + 1);
+    const normalizedLines: string[] = [];
+
+    for (const rawLine of rawProjectLines) {
+      // If a line contains an embedded project header (e.g. "...orchestration. Graphite AI | Conversational Agent | ...")
+      // split it on the boundary so the project title header gets its own line
+      const splitText = rawLine.replace(
+        /([.!?\u000f\r\n])\s+([A-Za-z0-9\s&._-]{2,30}\s*\|\s*[^|\n]+)/g,
+        (_m, p1, p2) => p1 + '\n' + p2
+      );
+      if (splitText.includes('\n')) {
+        for (const part of splitText.split('\n')) {
+          if (part.trim()) normalizedLines.push(part.trim());
+        }
+      } else {
+        normalizedLines.push(rawLine);
+      }
+    }
+
+    for (let i = 0; i < normalizedLines.length; i++) {
+      const line = normalizedLines[i];
       if (/^(technical skills|skills|experience|education|achievements|certifications|awards)/i.test(line)) {
         finalizeCurrentProject();
         break;
@@ -576,7 +630,7 @@ export class ResumeParserService {
         !isLinksLine &&
         !isKnownTechOnly &&
         line.length > 2 &&
-        line.length < 100 &&
+        line.length < 180 &&
         (
           (hasDelimiters && !startsWithActionVerb) ||
           (!currentProject && /^[A-Z0-9][A-Za-z0-9\s&._-]{1,35}$/.test(line.trim()) && line.trim().split(/\s+/).length <= 4)

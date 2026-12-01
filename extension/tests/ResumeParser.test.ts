@@ -202,6 +202,32 @@ endobj
     expect(text).toContain('Jane Smith');
     expect(text).toContain('jane.smith@example.com');
   });
+  it('correctly splits embedded project header after a bullet sentence into separate projects', () => {
+    const resumeWithEmbeddedProject = `
+Alex Mercer
+alex.mercer@gmail.com
+
+PROJECTS
+Roomly | Hotel Platform | Spring Boot, PostgreSQL | GitHub | Demo Feb 2026 - Mar 2026
+• Achieved a 99% reduction in errors by eliminating double booking.
+• Built a strategy-pattern pricing engine.
+BLOGWHO | AI Blogging Platform | Spring Boot, LangGraph | GitHub | Demo Jun 2026 - Jul 2026
+• Created an end-to-end SEO content pipeline by engineering a 3-node LangGraph.
+• automating 100% of prompt chaining and external API orchestration. Graphite AI | Conversational Agent | FastAPI, Streamlit, LangGraph | GitHub | Demo Jun 2026 - Jul 2026
+• Collaborated on system architecture to design an autonomous LangGraph router.
+• Built a search-summarize-cache pipeline with Memory Saver checkpointing.
+`;
+    const parsed = ResumeParserService.parse(resumeWithEmbeddedProject);
+    const names = parsed.projects.map((p) => p.name);
+    expect(names).toContain('Roomly');
+    expect(names).toContain('BLOGWHO');
+    expect(names).toContain('Graphite AI');
+
+    const graphite = parsed.projects.find((p) => p.name === 'Graphite AI');
+    expect(graphite).toBeDefined();
+    expect(graphite?.technologies).toContain('FastAPI');
+    expect(graphite?.technologies).toContain('LangGraph');
+  });
 });
 
 describe('extractBulletPoints', () => {

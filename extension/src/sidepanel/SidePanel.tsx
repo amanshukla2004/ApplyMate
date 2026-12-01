@@ -26,6 +26,8 @@ import { resumeService } from '../services/resumeService';
 import { answerService } from '../services/answerService';
 import { projectService } from '../services/projectService';
 import { applicationService } from '../services/applicationService';
+import { savedJobRepository } from '../services/savedJob/savedJobRepository';
+import { SavedJobRecord } from '../types/savedJob';
 import { aiService, JobAnalysisResult } from '../services/ai/aiService';
 import { matchSubdivisionOption } from '../data/subdivisions';
 import {
@@ -483,6 +485,41 @@ export const SidePanel: React.FC = () => {
         }
       }
 
+      // Intelligent Notice Period / Availability option mapper
+      if (f.canonicalField === 'NOTICE_PERIOD' && f.options && f.options.length > 0) {
+        const days = parseInt(val || '0', 10);
+        let targetHint = (val || 'immediate').toLowerCase();
+        if (!isNaN(days)) {
+          if (days === 0) targetHint = 'immediately';
+          else if (days <= 15) targetHint = '15 days';
+          else if (days <= 30) targetHint = '30 days';
+          else if (days <= 60) targetHint = '60 days';
+          else targetHint = 'more than 60';
+        }
+        const matchedOpt = f.options.find((opt) => {
+          const l = (opt.label || opt.value || '').toLowerCase();
+          return l.includes(targetHint) || (targetHint === 'immediately' && l.includes('immediate'));
+        });
+        if (matchedOpt) val = matchedOpt.value || matchedOpt.label;
+      }
+
+      // Intelligent Studying / Working status option mapper
+      if (f.canonicalField === 'CURRENTLY_WORKING' && f.options && f.options.length > 0) {
+        const hasStudentOpt = f.options.some((o) => (o.label || '').toLowerCase().includes('student'));
+        if (hasStudentOpt) {
+          const isWorking = experienceList.some((e) => e.currentlyWorking && e.employmentType === 'Full-time');
+          const ug = activeEdu.find((e) => e.level === 'ug' || e.level === 'pg') || activeEdu[0];
+          const gradYear = parseInt(String(ug?.graduationYear || ''), 10);
+          const targetStatus = isWorking
+            ? 'working professional'
+            : !isNaN(gradYear) && gradYear <= new Date().getFullYear()
+              ? 'recently graduated'
+              : 'student';
+          const matchedOpt = f.options.find((o) => (o.label || '').toLowerCase().includes(targetStatus));
+          if (matchedOpt) val = matchedOpt.value || matchedOpt.label;
+        }
+      }
+
       // Choice options value reconciliation (e.g. Yes -> 1/true/Yes)
       if (f.options && f.options.length > 0) {
         if (val) {
@@ -603,8 +640,8 @@ export const SidePanel: React.FC = () => {
       case 'RESUME_URL':
         return p.links?.resumeDriveUrl || (p.links as any)?.resumeUrl || '';
       case 'COLLEGE': {
-        const ugList = edu.filter((e) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && e.institution && e.institution !== 'N/A');
-        const bestUg = ugList.find((e) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu.find((e) => e.level === 'ug') || edu[0];
+        const ugList = edu.filter((e) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other' || /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca|university|college|academy/i.test(`${e.degree || ''} ${e.institution || ''}`)) && e.institution && e.institution !== 'N/A' && e.level !== '10th' && e.level !== '12th');
+        const bestUg = ugList.find((e) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu.find((e) => e.level === 'ug' || /b\.?tech|be|bachelor|master/i.test(e.degree || ''));
         if (sectionIndex === 0) return bestUg?.institution && bestUg.institution !== 'N/A' ? bestUg.institution : '';
         if (sectionIndex === 1) {
           const sec = edu.find((e) => (e.level === '12th' || e.level === '10th') && e.institution && e.institution !== 'N/A');
@@ -613,8 +650,8 @@ export const SidePanel: React.FC = () => {
         return '';
       }
       case 'DEGREE': {
-        const ugList = edu.filter((e) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && e.degree && e.degree !== 'N/A');
-        const bestUg = ugList.find((e) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu.find((e) => e.level === 'ug') || edu[0];
+        const ugList = edu.filter((e) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other' || /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) && e.degree && e.degree !== 'N/A' && e.level !== '10th' && e.level !== '12th');
+        const bestUg = ugList.find((e) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu.find((e) => e.level === 'ug' || /b\.?tech|be|bachelor|master/i.test(e.degree || ''));
         if (sectionIndex === 0) return bestUg?.degree && bestUg.degree !== 'N/A' ? bestUg.degree : '';
         if (sectionIndex === 1) {
           const sec = edu.find((e) => e.level === '12th' && e.degree && e.degree !== 'N/A');
@@ -623,8 +660,8 @@ export const SidePanel: React.FC = () => {
         return '';
       }
       case 'BRANCH': {
-        const ugList = edu.filter((e) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && e.branch && e.branch !== 'N/A');
-        const bestUg = ugList.find((e) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu.find((e) => e.level === 'ug') || edu[0];
+        const ugList = edu.filter((e) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other' || /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) && e.branch && e.branch !== 'N/A' && e.level !== '10th' && e.level !== '12th');
+        const bestUg = ugList.find((e) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu.find((e) => e.level === 'ug' || /b\.?tech|be|bachelor|master/i.test(e.degree || ''));
         if (sectionIndex === 0) return (bestUg as any)?.fieldOfStudy || (bestUg?.branch && bestUg.branch !== 'N/A' && bestUg.branch !== 'General' ? bestUg.branch : '');
         if (sectionIndex === 1) {
           const sec = edu.find((e) => e.level === '12th');
@@ -635,8 +672,8 @@ export const SidePanel: React.FC = () => {
       case 'SKILLS':
         return skillsList.map((s) => s.name).join(', ');
       case 'CGPA': {
-        const ugList = edu.filter((e) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && (e.cgpa || e.percentage));
-        const bestUg = ugList.find((e) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu.find((e) => e.level === 'ug') || edu[0];
+        const ugList = edu.filter((e) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other' || /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) && (e.cgpa || e.percentage) && e.level !== '10th' && e.level !== '12th');
+        const bestUg = ugList.find((e) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu.find((e) => e.level === 'ug' || /b\.?tech|be|bachelor|master/i.test(e.degree || ''));
         if (sectionIndex === 0) return (bestUg as any)?.gpa || (bestUg?.cgpa && bestUg.cgpa !== 'N/A' ? bestUg.cgpa : bestUg?.percentage && bestUg.percentage !== 'N/A' ? bestUg.percentage : '');
         if (sectionIndex === 1) {
           const sec = edu.find((e) => e.level === '12th');
@@ -645,8 +682,8 @@ export const SidePanel: React.FC = () => {
         return '';
       }
       case 'GRADUATION_YEAR': {
-        const ugList = edu.filter((e) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && e.graduationYear);
-        const bestUg = ugList.find((e) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu.find((e) => e.level === 'ug') || edu[0];
+        const ugList = edu.filter((e) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other' || /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) && e.graduationYear && e.level !== '10th' && e.level !== '12th');
+        const bestUg = ugList.find((e) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu.find((e) => e.level === 'ug' || /b\.?tech|be|bachelor|master/i.test(e.degree || ''));
         if (sectionIndex === 0) return (bestUg as any)?.endDate || (bestUg?.graduationYear && bestUg.graduationYear !== 'N/A' ? bestUg.graduationYear.toString() : '');
         if (sectionIndex === 1) {
           const sec = edu.find((e) => e.level === '12th');
@@ -775,6 +812,32 @@ export const SidePanel: React.FC = () => {
         return p.preferences.veteranStatus || '';
       case 'DISABILITY_STATUS':
         return p.preferences.disabilityStatus || '';
+      case 'DEGREE_AND_SPECIALIZATION': {
+        const ug = edu.find((e) => e.level === 'ug' || e.level === 'pg') || edu[0];
+        if (!ug?.degree) return '';
+        return ug.branch && ug.branch !== 'N/A' ? `${ug.degree} in ${ug.branch}` : ug.degree;
+      }
+      case 'POSITION_APPLIED':
+        return p.preferences.preferredTitles?.[0] || 'Software Engineer';
+      case 'EXPERIENCE_LEVEL': {
+        const hasFullTime = experienceList.some((e) => e.employmentType === 'Full-time');
+        const hasIntern = experienceList.some((e) => e.employmentType === 'Internship');
+        if (hasFullTime) return '1–2 years';
+        if (hasIntern) return 'Internship experience';
+        return 'Fresher';
+      }
+      case 'PROJECT_1_LIVE_URL':
+        return projectList[0]?.liveUrl || '';
+      case 'PROJECT_1_GITHUB_URL':
+        return projectList[0]?.githubUrl || '';
+      case 'PROJECT_1_TECH_STACK':
+        return projectList[0]?.technologies?.join(', ') || '';
+      case 'PROJECT_2_LIVE_URL':
+        return projectList[1]?.liveUrl || '';
+      case 'PROJECT_2_GITHUB_URL':
+        return projectList[1]?.githubUrl || '';
+      case 'PROJECT_2_TECH_STACK':
+        return projectList[1]?.technologies?.join(', ') || '';
       default:
         return '';
     }
@@ -849,7 +912,9 @@ export const SidePanel: React.FC = () => {
         profile,
         projectList,
         experienceList,
-        educationList
+        educationList,
+        field.options,
+        field.fieldType
       );
       setFieldValues((prev) => ({ ...prev, [field.id]: res.answer }));
       setSelectedIds((prev) => new Set(prev).add(field.id));
@@ -908,17 +973,43 @@ export const SidePanel: React.FC = () => {
           }
         }
 
+        const now = new Date().toISOString();
+        const newJobId = `job_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+
+        const savedJobRec: SavedJobRecord = {
+          id: newJobId,
+          rawText: `${role} at ${company}\n${tabUrl}`,
+          jobTitle: role,
+          company: company,
+          type: 'form',
+          applyEmail: null,
+          applyPhone: null,
+          requiredSubject: null,
+          requiredInstructions: null,
+          formLink: tabUrl,
+          formQuestions: [],
+          deadline: null,
+          summary: `Saved from side panel tab: ${tab.title || ''}`,
+          jobDescription: `Saved from side panel tab: ${tab.title || ''}`,
+          status: 'to-apply',
+          extractionStatus: 'success',
+          createdAt: now,
+          updatedAt: now,
+        };
+
+        await savedJobRepository.save(savedJobRec);
+
         await applicationService.saveApplication({
           id: `app-${Date.now()}`,
           companyName: company,
           jobTitle: role,
-          applicationDate: new Date().toISOString(),
+          applicationDate: now,
           jobUrl: tabUrl,
           platform: portal,
           status: 'Saved',
           notes: `Saved from side panel tab: ${tab.title || ''}`,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
+          createdAt: now,
+          updatedAt: now,
         });
 
         setIsSavingJob(false);

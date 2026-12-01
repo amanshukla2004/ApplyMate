@@ -13,6 +13,7 @@ import {
   AppSettings,
   CertificateRecord,
 } from '../../types/profile';
+import { SavedJobRecord } from '../../types/savedJob';
 
 export interface ExportData {
   exportedAt: string;
@@ -26,6 +27,7 @@ export interface ExportData {
   projects: ProjectRecord[];
   answers: SavedAnswer[];
   applications: ApplicationRecord[];
+  savedJobs?: SavedJobRecord[];
   settings: AppSettings;
 }
 
@@ -39,6 +41,7 @@ export class StorageService {
     const projects = await indexedDBClient.getAll<ProjectRecord>(STORES.PROJECTS);
     const answers = await indexedDBClient.getAll<SavedAnswer>(STORES.ANSWERS);
     const applications = await indexedDBClient.getAll<ApplicationRecord>(STORES.APPLICATIONS);
+    const savedJobs = await indexedDBClient.getAll<SavedJobRecord>(STORES.SAVED_JOBS);
     const settings = await chromeStorageClient.getSettings();
 
     // Fetch certificates
@@ -79,6 +82,7 @@ export class StorageService {
       projects,
       answers,
       applications,
+      savedJobs,
       settings: safeSettings as AppSettings,
     };
   }
@@ -143,7 +147,13 @@ export class StorageService {
       }
     }
     if (safeData.projects && Array.isArray(safeData.projects)) {
-      for (const item of safeData.projects) {
+      // Filter out stale broken project fragments (sentence fragments starting with action verbs)
+      const cleanProjects = safeData.projects.filter((p) => {
+        if (!p.name) return false;
+        const startsWithAction = /^(achieved|built|coordinated|created|collaborated|designed|developed|implemented|engineered|integrated|spearheaded|automated|delivered|pessimistic|administrative)\b/i.test(p.name);
+        return !(p.id.startsWith('proj-parsed-') && startsWithAction && p.name.length > 30);
+      });
+      for (const item of cleanProjects) {
         await indexedDBClient.put(STORES.PROJECTS, item);
       }
     }
@@ -155,6 +165,46 @@ export class StorageService {
     if (safeData.applications && Array.isArray(safeData.applications)) {
       for (const item of safeData.applications) {
         await indexedDBClient.put(STORES.APPLICATIONS, item);
+      }
+    }
+    if (safeData.savedJobs && Array.isArray(safeData.savedJobs)) {
+      for (const item of safeData.savedJobs) {
+        await indexedDBClient.put(STORES.SAVED_JOBS, item);
+      }
+    }
+    // Backward compatibility: If backup has applications with status === 'Saved', populate savedJobs store as well
+    if (safeData.applications && Array.isArray(safeData.applications)) {
+      const existingSavedJobs = await indexedDBClient.getAll<SavedJobRecord>(STORES.SAVED_JOBS);
+      for (const app of safeData.applications) {
+        if (app.status === 'Saved') {
+          const alreadyExists = existingSavedJobs.some(
+            (sj) => sj.id === app.id || (sj.company === app.companyName && sj.jobTitle === app.jobTitle)
+          );
+          if (!alreadyExists) {
+            const now = app.applicationDate || app.createdAt || new Date().toISOString();
+            const sjRecord: SavedJobRecord = {
+              id: app.id || `job_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+              rawText: `${app.jobTitle} at ${app.companyName}\n${app.jobUrl || ''}`,
+              jobTitle: app.jobTitle || 'Job Opening',
+              company: app.companyName || 'Target Company',
+              type: 'form',
+              formLink: app.jobUrl || null,
+              applyEmail: null,
+              applyPhone: null,
+              requiredSubject: null,
+              requiredInstructions: null,
+              formQuestions: [],
+              deadline: null,
+              summary: app.notes || null,
+              jobDescription: app.notes || null,
+              status: 'to-apply',
+              extractionStatus: 'success',
+              createdAt: now,
+              updatedAt: now,
+            };
+            await indexedDBClient.put(STORES.SAVED_JOBS, sjRecord);
+          }
+        }
       }
     }
     if (safeData.settings) {

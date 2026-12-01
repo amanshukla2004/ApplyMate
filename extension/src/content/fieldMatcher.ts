@@ -173,6 +173,26 @@ export class FieldMatcher {
           }
         }
 
+        // Prevent overall CGPA from intercepting specific 10th or 12th grade percentage questions
+        if (field === 'CGPA') {
+          if (
+            normLabel.includes('10th') ||
+            normLabel.includes('12th') ||
+            normLabel.includes('tenth') ||
+            normLabel.includes('twelfth') ||
+            normLabel.includes('class 10') ||
+            normLabel.includes('class 12') ||
+            normLabel.includes('ssc') ||
+            normLabel.includes('hsc') ||
+            normName.includes('10th') ||
+            normName.includes('12th') ||
+            normId.includes('10th') ||
+            normId.includes('12th')
+          ) {
+            continue;
+          }
+        }
+
         // Exact match on Name
         if (normName === normAlias) {
           score = Math.max(score, 0.90);
@@ -203,19 +223,39 @@ export class FieldMatcher {
             }
           }
 
-          // For URL fields (PORTFOLIO_URL, LINKEDIN_URL, GITHUB_URL, FACEBOOK_URL, TWITTER_URL, RESUME_URL), never match long narrative essay questions
-          if (field === 'PORTFOLIO_URL' || field === 'LINKEDIN_URL' || field === 'GITHUB_URL' || field === 'FACEBOOK_URL' || field === 'TWITTER_URL' || field === 'RESUME_URL') {
+          // For URL fields, never match narrative essay questions
+          const isUrlField =
+            field === 'PORTFOLIO_URL' ||
+            field === 'LINKEDIN_URL' ||
+            field === 'GITHUB_URL' ||
+            field === 'FACEBOOK_URL' ||
+            field === 'TWITTER_URL' ||
+            field === 'RESUME_URL' ||
+            field === 'LEETCODE_URL' ||
+            field === 'CODEFORCES_URL' ||
+            field === 'CODECHEF_URL' ||
+            field === 'GFG_URL' ||
+            field === 'HACKERRANK_URL' ||
+            field === 'PROJECT_1_LIVE_URL' ||
+            field === 'PROJECT_1_GITHUB_URL' ||
+            field === 'PROJECT_2_LIVE_URL' ||
+            field === 'PROJECT_2_GITHUB_URL';
+
+          if (isUrlField) {
+            const isExplicitLink = normLabel.includes('link') || normLabel.includes('url') || normLabel.includes('drive');
             const isNarrativeQuery =
-              normLabel.length > 40 ||
               normLabel.includes('tell us') ||
               normLabel.includes('describe') ||
+              normLabel.includes('explain') ||
+              normLabel.includes('what problem') ||
               normLabel.includes('built') ||
               normLabel.includes('problem') ||
               normLabel.includes('impact') ||
               normLabel.includes('numerical') ||
               normLabel.includes('participated') ||
               normLabel.includes('what was') ||
-              normLabel.includes('why');
+              normLabel.includes('why') ||
+              (!isExplicitLink && normLabel.length > 50);
             if (isNarrativeQuery) {
               continue;
             }

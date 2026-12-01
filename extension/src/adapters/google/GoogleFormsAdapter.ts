@@ -1,6 +1,7 @@
 import { FormAdapter } from '../FormAdapter';
 import { DetectedField, FillResult, WebsiteMetadata } from '../../types/messaging';
 import { domScanner } from '../../content/domScanner';
+import { FieldMatcher } from '../../content/fieldMatcher';
 
 export class GoogleFormsAdapter implements FormAdapter {
   readonly name = 'Google Forms';
@@ -59,78 +60,29 @@ export class GoogleFormsAdapter implements FormAdapter {
       }
 
       if (questionTitle) {
+        if (questionTitle.includes('*') || formItem?.querySelector('.v3Duub') !== null) {
+          f.required = true;
+        }
         // Strip asterisks and whitespace
         f.label = questionTitle.replace(/\*/g, '').replace(/[\n\r\t]+/g, ' ').trim();
-        const lower = f.label.toLowerCase();
 
-        if (
-          lower === 'name' ||
-          lower.includes('full name') ||
-          lower.includes('your name') ||
-          lower.includes('candidate name') ||
-          lower.includes('first and last name')
-        ) {
-          f.canonicalField = 'FULL_NAME';
-          f.confidence = 1.0;
-          f.status = 'MATCHED';
-        } else if (lower.includes('email') || lower.includes('e-mail') || lower.includes('mail')) {
-          f.canonicalField = 'EMAIL';
-          f.confidence = 1.0;
-          f.status = 'MATCHED';
-        } else if (
-          lower.includes('phone') ||
-          lower.includes('mobile') ||
-          lower.includes('contact number') ||
-          lower.includes('contact') ||
-          lower.includes('whatsapp')
-        ) {
-          f.canonicalField = 'PHONE';
-          f.confidence = 1.0;
-          f.status = 'MATCHED';
-        } else if (lower.includes('address') || lower.includes('location') || lower.includes('city')) {
-          f.canonicalField = 'ADDRESS';
-          f.confidence = 0.9;
-          f.status = 'MATCHED';
-        } else if (lower.includes('linkedin')) {
-          f.canonicalField = 'LINKEDIN_URL';
-          f.confidence = 1.0;
-          f.status = 'MATCHED';
-        } else if (lower.includes('github')) {
-          f.canonicalField = 'GITHUB_URL';
-          f.confidence = 1.0;
-          f.status = 'MATCHED';
-        } else if (lower.includes('portfolio') || lower.includes('website')) {
-          f.canonicalField = 'PORTFOLIO_URL';
-          f.confidence = 1.0;
-          f.status = 'MATCHED';
-        } else if (lower.includes('college') || lower.includes('university') || lower.includes('institution')) {
-          f.canonicalField = 'COLLEGE';
-          f.confidence = 1.0;
-          f.status = 'MATCHED';
-        } else if (lower.includes('degree') || lower.includes('qualification')) {
-          f.canonicalField = 'DEGREE';
-          f.confidence = 1.0;
-          f.status = 'MATCHED';
-        } else if (lower.includes('cgpa') || lower.includes('gpa') || lower.includes('percentage')) {
-          f.canonicalField = 'CGPA';
-          f.confidence = 1.0;
-          f.status = 'MATCHED';
-        } else if (lower.includes('experience') || lower.includes('years of experience')) {
-          f.canonicalField = 'EXPERIENCE';
-          f.confidence = 0.9;
-          f.status = 'MATCHED';
-        } else if (lower.includes('notice') || lower.includes('how soon') || lower.includes('availability')) {
-          f.canonicalField = 'NOTICE_PERIOD';
-          f.confidence = 1.0;
-          f.status = 'MATCHED';
-        } else if (lower.includes('gender') || lower.includes('sex')) {
-          f.canonicalField = 'GENDER';
-          f.confidence = 1.0;
-          f.status = 'MATCHED';
-        } else if (lower.includes('race') || lower.includes('ethnicity')) {
-          f.canonicalField = 'RACE_ETHNICITY';
-          f.confidence = 1.0;
-          f.status = 'MATCHED';
+        const match = FieldMatcher.match(
+          f.name || '',
+          f.elementId || '',
+          f.label,
+          f.placeholder || '',
+          f.autocomplete || '',
+          f.ariaLabel || ''
+        );
+
+        if (match.canonicalField) {
+          f.canonicalField = match.canonicalField;
+          f.confidence = Math.round(match.confidence * 100) / 100;
+          f.status = match.confidence >= 0.75 ? 'MATCHED' : 'NEEDS_REVIEW';
+        } else {
+          f.canonicalField = undefined;
+          f.confidence = 0;
+          f.status = 'UNMATCHED';
         }
       }
     }
@@ -141,6 +93,7 @@ export class GoogleFormsAdapter implements FormAdapter {
         '[role="listitem"], .Qr7Oae, .geS5n, .freebirdFormviewerViewNumberedItemContainer'
       )
     );
+    const seenOptionNodes = new Set<HTMLElement>();
 
     for (const card of questionCards) {
       const radioOptions = Array.from(card.querySelectorAll<HTMLElement>('[role="radio"]'));
@@ -150,6 +103,12 @@ export class GoogleFormsAdapter implements FormAdapter {
 
       const isRadio = radioOptions.length > 0;
       const optionElements = isRadio ? radioOptions : checkboxOptions;
+
+      // Avoid duplicating nested wrappers (e.g. .geS5n inside [role="listitem"])
+      if (seenOptionNodes.has(optionElements[0])) continue;
+      for (const opt of optionElements) {
+        seenOptionNodes.add(opt);
+      }
 
       const titleEl = card.querySelector(
         '[role="heading"], .M7eMe, .FwR7Pc, .HoGqGc, .freebirdFormviewerViewItemsItemItemTitle, [aria-level="3"]'
@@ -172,6 +131,7 @@ export class GoogleFormsAdapter implements FormAdapter {
       });
 
       const fieldId = domScanner.registerElement(card);
+      const match = FieldMatcher.match('', '', cleanTitle, '', '', '');
 
       fields.push({
         id: fieldId,
@@ -180,8 +140,9 @@ export class GoogleFormsAdapter implements FormAdapter {
         label: cleanTitle,
         required: isRequired,
         options: optionsList,
-        confidence: 0.8,
-        status: 'NEEDS_REVIEW',
+        canonicalField: match.canonicalField,
+        confidence: match.canonicalField ? Math.round(match.confidence * 100) / 100 : 0.8,
+        status: match.canonicalField && match.confidence >= 0.75 ? 'MATCHED' : 'NEEDS_REVIEW',
       });
     }
 
@@ -201,28 +162,71 @@ export class GoogleFormsAdapter implements FormAdapter {
 
     try {
       // Check if element is a question container containing radio or checkbox
-      const radioOrCheckbox = el.querySelectorAll<HTMLElement>('[role="radio"], [role="checkbox"]');
-      if (radioOrCheckbox.length > 0) {
-        const targetVal = value.toLowerCase().trim();
-        for (const opt of Array.from(radioOrCheckbox)) {
-          const optLabel = (
-            opt.getAttribute('aria-label') ||
-            opt.getAttribute('data-value') ||
-            opt.closest('.docssharedWizToggleLabeledContainer')?.querySelector('.aDTYNe')?.textContent ||
-            opt.textContent ||
-            ''
-          ).toLowerCase().trim();
+      const radioOptions = Array.from(el.querySelectorAll<HTMLElement>('[role="radio"]'));
+      const checkboxOptions = Array.from(el.querySelectorAll<HTMLElement>('[role="checkbox"]'));
 
-          if (optLabel === targetVal || optLabel.includes(targetVal) || targetVal.includes(optLabel)) {
-            opt.click();
-            opt.dispatchEvent(new Event('change', { bubbles: true }));
-            opt.dispatchEvent(new Event('input', { bubbles: true }));
-            return {
-              fieldId,
-              success: true,
-              message: `Selected choice: ${value}`,
-            };
+      const getOptLabel = (opt: HTMLElement): string =>
+        (
+          opt.getAttribute('aria-label') ||
+          opt.getAttribute('data-value') ||
+          opt.closest('.docssharedWizToggleLabeledContainer')?.querySelector('.aDTYNe, .docssharedWizToggleLabeledContent')?.textContent ||
+          opt.textContent ||
+          ''
+        )
+          .toLowerCase()
+          .trim();
+
+      if (radioOptions.length > 0) {
+        const targetVal = value.toLowerCase().trim();
+        let matched = radioOptions.find((opt) => getOptLabel(opt) === targetVal);
+        if (!matched && targetVal.length >= 2) {
+          matched = radioOptions.find((opt) => {
+            const lbl = getOptLabel(opt);
+            return lbl.includes(targetVal) || (lbl.length >= 2 && targetVal.includes(lbl));
+          });
+        }
+        if (matched) {
+          if (matched.getAttribute('aria-checked') !== 'true') {
+            matched.click();
           }
+          matched.dispatchEvent(new Event('change', { bubbles: true }));
+          matched.dispatchEvent(new Event('input', { bubbles: true }));
+          return {
+            fieldId,
+            success: true,
+            message: `Selected choice: ${value}`,
+          };
+        }
+      } else if (checkboxOptions.length > 0) {
+        const targets = value
+          .split(/[,\n]+/)
+          .map((s) => s.toLowerCase().trim())
+          .filter(Boolean);
+        const clickedLabels: string[] = [];
+
+        for (const t of targets) {
+          let matched = checkboxOptions.find((opt) => getOptLabel(opt) === t);
+          if (!matched && t.length >= 2) {
+            const escaped = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const boundaryRegex = new RegExp(`(?:^|[^a-z0-9+#.])${escaped}(?:$|[^a-z0-9+#.])`, 'i');
+            matched = checkboxOptions.find((opt) => boundaryRegex.test(getOptLabel(opt)));
+          }
+          if (matched) {
+            if (matched.getAttribute('aria-checked') !== 'true') {
+              matched.click();
+            }
+            matched.dispatchEvent(new Event('change', { bubbles: true }));
+            matched.dispatchEvent(new Event('input', { bubbles: true }));
+            clickedLabels.push(getOptLabel(matched));
+          }
+        }
+
+        if (clickedLabels.length > 0) {
+          return {
+            fieldId,
+            success: true,
+            message: `Selected choices: ${clickedLabels.join(', ')}`,
+          };
         }
       }
 

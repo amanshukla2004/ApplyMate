@@ -13,7 +13,10 @@ import { resumeService } from '../services/resumeService';
 import { applicationService } from '../services/applicationService';
 import { projectService } from '../services/projectService';
 import { answerService } from '../services/answerService';
+import { savedJobRepository } from '../services/savedJob/savedJobRepository';
+import { JobExtractorService } from '../services/savedJob/jobExtractorService';
 import { UserProfile, EducationRecord, ExperienceRecord, SkillItem, ProjectRecord, SavedAnswer } from '../types/profile';
+import { SavedJobRecord } from '../types/savedJob';
 
 export const Popup: React.FC = () => {
   const { isDarkMode, toggleTheme } = useTheme();
@@ -244,38 +247,59 @@ export const Popup: React.FC = () => {
 
     try {
       const text = jobInput.trim();
-      let company = 'Target Company';
-      let title = 'Job Opening';
-      let portal = 'General';
+      const extracted = JobExtractorService.extractHeuristically(text);
+      const now = new Date().toISOString();
+      const newJobId = `job_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
+      let portal = 'General';
       if (text.startsWith('http')) {
         try {
           const parsed = new URL(text);
           portal = parsed.hostname.replace('www.', '');
-          const pathSegments = parsed.pathname.split('/').filter(Boolean);
-          if (pathSegments.length > 0) {
-            title = decodeURIComponent(pathSegments[pathSegments.length - 1].replace(/[-_]/g, ' '));
-          }
         } catch {
           // ignore
         }
-      } else {
-        const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
-        if (lines[0]) title = lines[0].slice(0, 60);
-        if (lines[1]) company = lines[1].slice(0, 40);
+      }
+
+      const savedJobRec: SavedJobRecord = {
+        id: newJobId,
+        rawText: text,
+        jobTitle: extracted.jobTitle || 'Job Opening',
+        company: extracted.company || 'Target Company',
+        type: extracted.type || (text.startsWith('http') ? 'form' : 'other'),
+        applyEmail: extracted.applyEmail || null,
+        applyPhone: extracted.applyPhone || null,
+        requiredSubject: extracted.requiredSubject || null,
+        requiredInstructions: extracted.requiredInstructions || null,
+        formLink: extracted.formLink || (text.startsWith('http') ? text : activeTabUrl || null),
+        formQuestions: extracted.formQuestions || [],
+        deadline: extracted.deadline || null,
+        summary: extracted.summary || null,
+        jobDescription: extracted.jobDescription || (text.startsWith('http') ? null : text),
+        status: 'to-apply',
+        extractionStatus: 'success',
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      await savedJobRepository.save(savedJobRec);
+
+      // Trigger background AI extraction if chrome runtime is available
+      if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+        chrome.runtime.sendMessage({ type: 'SAVE_RAW_JOB', data: { text } }, () => {});
       }
 
       await applicationService.saveApplication({
         id: `app-${Date.now()}`,
-        companyName: company,
-        jobTitle: title,
-        applicationDate: new Date().toISOString(),
-        jobUrl: text.startsWith('http') ? text : activeTabUrl || '',
+        companyName: savedJobRec.company || 'Target Company',
+        jobTitle: savedJobRec.jobTitle || 'Job Opening',
+        applicationDate: now,
+        jobUrl: savedJobRec.formLink || (text.startsWith('http') ? text : activeTabUrl || ''),
         platform: portal,
         status: 'Saved',
         notes: text.startsWith('http') ? '' : text.slice(0, 300),
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        createdAt: now,
+        updatedAt: now,
       });
 
       setIsSaving(false);
@@ -329,17 +353,43 @@ export const Popup: React.FC = () => {
           }
         }
 
+        const now = new Date().toISOString();
+        const newJobId = `job_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+
+        const savedJobRec: SavedJobRecord = {
+          id: newJobId,
+          rawText: `${role} at ${company}\n${activeTabUrl}`,
+          jobTitle: role,
+          company: company,
+          type: 'form',
+          applyEmail: null,
+          applyPhone: null,
+          requiredSubject: null,
+          requiredInstructions: null,
+          formLink: activeTabUrl,
+          formQuestions: [],
+          deadline: null,
+          summary: `Saved from active browser tab: ${activeTabTitle}`,
+          jobDescription: `Saved from active browser tab: ${activeTabTitle}`,
+          status: 'to-apply',
+          extractionStatus: 'success',
+          createdAt: now,
+          updatedAt: now,
+        };
+
+        await savedJobRepository.save(savedJobRec);
+
         await applicationService.saveApplication({
           id: `app-${Date.now()}`,
           companyName: company,
           jobTitle: role,
-          applicationDate: new Date().toISOString(),
+          applicationDate: now,
           jobUrl: activeTabUrl,
           platform: portal,
           status: 'Saved',
           notes: `Saved from active browser tab: ${activeTabTitle}`,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
+          createdAt: now,
+          updatedAt: now,
         });
 
         setIsSavingActiveJob(false);

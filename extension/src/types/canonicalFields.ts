@@ -83,7 +83,16 @@ export type ApplicationField =
   | 'UG_ROLL_NO'
   | 'PG_COLLEGE'
   | 'PG_PERCENTAGE'
-  | 'PG_ROLL_NO';
+  | 'PG_ROLL_NO'
+  | 'DEGREE_AND_SPECIALIZATION'
+  | 'POSITION_APPLIED'
+  | 'EXPERIENCE_LEVEL'
+  | 'PROJECT_1_LIVE_URL'
+  | 'PROJECT_1_GITHUB_URL'
+  | 'PROJECT_1_TECH_STACK'
+  | 'PROJECT_2_LIVE_URL'
+  | 'PROJECT_2_GITHUB_URL'
+  | 'PROJECT_2_TECH_STACK';
 
 export interface CanonicalFieldDefinition {
   id: ApplicationField;
@@ -385,6 +394,9 @@ export const CANONICAL_FIELDS: Record<ApplicationField, CanonicalFieldDefinition
       'link of resume',
       'link of cv',
       'resume link drive',
+      'resume link (google drive or another accessible link)',
+      'resume link google drive or another accessible link',
+      'upload your resume to google drive and paste an accessible link here',
     ],
     sensitive: false,
   },
@@ -412,7 +424,7 @@ export const CANONICAL_FIELDS: Record<ApplicationField, CanonicalFieldDefinition
     displayLabel: 'Degree',
     category: 'education',
     dataType: 'text',
-    aliases: ['degree', 'qualification', 'degree name', 'education level', 'highest degree'],
+    aliases: ['degree', 'qualification', 'degree name', 'education level', 'highest degree', 'highest educational qualification', 'highest qualification'],
     sensitive: false,
   },
   BRANCH: {
@@ -493,7 +505,7 @@ export const CANONICAL_FIELDS: Record<ApplicationField, CanonicalFieldDefinition
     displayLabel: 'Total Experience (Years)',
     category: 'experience',
     dataType: 'text',
-    aliases: ['total experience', 'years of experience', 'experience years', 'relevant experience', 'work experience (years)'],
+    aliases: ['total experience', 'years of experience', 'experience years', 'relevant experience', 'work experience (years)', 'total years of professional experience', 'total years of experience'],
     sensitive: false,
   },
   JOB_TITLE: {
@@ -512,6 +524,9 @@ export const CANONICAL_FIELDS: Record<ApplicationField, CanonicalFieldDefinition
       'previous title',
       'job position',
       'work title',
+      'previous job title / designation',
+      'previous job title designation',
+      'previous designation',
     ],
     sensitive: false,
   },
@@ -530,6 +545,9 @@ export const CANONICAL_FIELDS: Record<ApplicationField, CanonicalFieldDefinition
       'previous employer',
       'company / organization',
       'work company',
+      'current / most recent company name',
+      'current most recent company name',
+      'most recent company name',
     ],
     sensitive: false,
   },
@@ -597,6 +615,9 @@ export const CANONICAL_FIELDS: Record<ApplicationField, CanonicalFieldDefinition
       'summary of duties',
       'experience description',
       'job responsibilities',
+      'describe your previous roles responsibilities and daily work',
+      'describe your previous roles, responsibilities and daily work',
+      'roles responsibilities and daily work',
     ],
     sensitive: false,
   },
@@ -613,6 +634,8 @@ export const CANONICAL_FIELDS: Record<ApplicationField, CanonicalFieldDefinition
       'is current',
       'currently employed',
       'presently working here',
+      'are you currently studying or working',
+      'currently studying or working',
     ],
     sensitive: false,
   },
@@ -641,7 +664,7 @@ export const CANONICAL_FIELDS: Record<ApplicationField, CanonicalFieldDefinition
     displayLabel: 'Current Compensation / CTC',
     category: 'preferences',
     dataType: 'text',
-    aliases: ['current ctc', 'current salary', 'current compensation', 'present salary'],
+    aliases: ['current ctc', 'current salary', 'current compensation', 'present salary', 'current or last ctc', 'last ctc'],
     sensitive: true,
   },
   EXPECTED_CTC: {
@@ -741,6 +764,8 @@ export const CANONICAL_FIELDS: Record<ApplicationField, CanonicalFieldDefinition
       'report to the office',
       'in office attendance',
       'hybrid policy',
+      'are you comfortable working from the office',
+      'comfortable working from the office',
     ],
     sensitive: false,
   },
@@ -836,6 +861,8 @@ export const CANONICAL_FIELDS: Record<ApplicationField, CanonicalFieldDefinition
       'yes i have read and consent to the terms and conditions',
       'certification and authorization',
       'declaration and consent',
+      'i confirm that the information provided in this application is accurate',
+      'information provided in this application is accurate',
     ],
     sensitive: false,
   },
@@ -1048,6 +1075,140 @@ export const CANONICAL_FIELDS: Record<ApplicationField, CanonicalFieldDefinition
     category: 'education',
     dataType: 'text',
     aliases: ['pg roll no', 'post graduation roll number', 'pg enrollment number', 'master roll no'],
+    sensitive: false,
+  },
+  DEGREE_AND_SPECIALIZATION: {
+    id: 'DEGREE_AND_SPECIALIZATION',
+    displayLabel: 'Degree and Specialization',
+    category: 'education',
+    dataType: 'text',
+    aliases: [
+      'degree and specialization',
+      'degree & specialization',
+      'degree with specialization',
+      'degree and branch',
+      'degree & branch',
+      'degree and major',
+      'degree & major',
+      'degree and stream',
+    ],
+    sensitive: false,
+  },
+  POSITION_APPLIED: {
+    id: 'POSITION_APPLIED',
+    displayLabel: 'Position Applied For',
+    category: 'preferences',
+    dataType: 'text',
+    aliases: [
+      'position applied for',
+      'role applied for',
+      'job applied for',
+      'position applying for',
+      'role applying for',
+      'applied role',
+      'applied position',
+    ],
+    sensitive: false,
+  },
+  EXPERIENCE_LEVEL: {
+    id: 'EXPERIENCE_LEVEL',
+    displayLabel: 'Experience Level',
+    category: 'experience',
+    dataType: 'select',
+    aliases: [
+      'what best describes your experience level',
+      'describe your experience level',
+      'experience level',
+      'overall experience level',
+    ],
+    sensitive: false,
+  },
+  PROJECT_1_LIVE_URL: {
+    id: 'PROJECT_1_LIVE_URL',
+    displayLabel: 'Project 1 Live URL',
+    category: 'links',
+    dataType: 'url',
+    aliases: [
+      'project 1 live deployment url',
+      'project 1 live url',
+      'project 1 deployment url',
+      'project 1 demo url',
+      'project 1 live link',
+      'project 1 website url',
+    ],
+    sensitive: false,
+  },
+  PROJECT_1_GITHUB_URL: {
+    id: 'PROJECT_1_GITHUB_URL',
+    displayLabel: 'Project 1 GitHub Repository URL',
+    category: 'links',
+    dataType: 'url',
+    aliases: [
+      'project 1 github repository url',
+      'project 1 github url',
+      'project 1 repo url',
+      'project 1 repository url',
+      'project 1 github link',
+      'project 1 source code',
+    ],
+    sensitive: false,
+  },
+  PROJECT_1_TECH_STACK: {
+    id: 'PROJECT_1_TECH_STACK',
+    displayLabel: 'Project 1 Technologies Used',
+    category: 'experience',
+    dataType: 'text',
+    aliases: [
+      'project 1 technologies tech stack used',
+      'project 1 technologies',
+      'project 1 tech stack used',
+      'project 1 tech stack',
+      'project 1 technologies used',
+    ],
+    sensitive: false,
+  },
+  PROJECT_2_LIVE_URL: {
+    id: 'PROJECT_2_LIVE_URL',
+    displayLabel: 'Project 2 Live URL',
+    category: 'links',
+    dataType: 'url',
+    aliases: [
+      'project 2 live deployment url',
+      'project 2 live url',
+      'project 2 deployment url',
+      'project 2 demo url',
+      'project 2 live link',
+      'project 2 website url',
+    ],
+    sensitive: false,
+  },
+  PROJECT_2_GITHUB_URL: {
+    id: 'PROJECT_2_GITHUB_URL',
+    displayLabel: 'Project 2 GitHub Repository URL',
+    category: 'links',
+    dataType: 'url',
+    aliases: [
+      'project 2 github repository url',
+      'project 2 github url',
+      'project 2 repo url',
+      'project 2 repository url',
+      'project 2 github link',
+      'project 2 source code',
+    ],
+    sensitive: false,
+  },
+  PROJECT_2_TECH_STACK: {
+    id: 'PROJECT_2_TECH_STACK',
+    displayLabel: 'Project 2 Technologies Used',
+    category: 'experience',
+    dataType: 'text',
+    aliases: [
+      'project 2 technologies tech stack used',
+      'project 2 technologies',
+      'project 2 tech stack used',
+      'project 2 tech stack',
+      'project 2 technologies used',
+    ],
     sensitive: false,
   },
 };

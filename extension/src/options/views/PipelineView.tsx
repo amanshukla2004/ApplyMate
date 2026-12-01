@@ -95,16 +95,16 @@ export const PipelineView: React.FC<PipelineViewProps> = ({
     originalRecord: app,
   }));
 
-  // 2. Saved Jobs that were marked as 'applied'
-  const appliedSavedJobs: UnifiedPipelineItem[] = savedJobs
-    .filter((j) => j.status === 'applied')
+  // 2. Saved Jobs from savedJobRepository
+  const savedJobPipelineItems: UnifiedPipelineItem[] = savedJobs
     // Avoid duplicates if matching company and title already in applications
     .filter(
       (sj) =>
         !applications.some(
           (a) =>
-            a.companyName?.toLowerCase() === (sj.company || '').toLowerCase() &&
-            a.jobTitle?.toLowerCase() === (sj.jobTitle || '').toLowerCase()
+            a.id === sj.id ||
+            (a.companyName?.toLowerCase() === (sj.company || '').toLowerCase() &&
+              a.jobTitle?.toLowerCase() === (sj.jobTitle || '').toLowerCase())
         )
     )
     .map((sj) => ({
@@ -118,13 +118,13 @@ export const PipelineView: React.FC<PipelineViewProps> = ({
         ? 'Direct Email'
         : 'Saved Job',
       date: sj.createdAt,
-      status: 'Applied',
+      status: sj.status === 'applied' ? 'Applied' : 'Saved',
       jobUrl: sj.formLink || undefined,
       description: sj.jobDescription || sj.summary || sj.rawText || undefined,
       originalRecord: sj,
     }));
 
-  const allItems: UnifiedPipelineItem[] = [...trackerItems, ...appliedSavedJobs];
+  const allItems: UnifiedPipelineItem[] = [...trackerItems, ...savedJobPipelineItems];
 
   const filteredItems = allItems.filter((item) => {
     // Platform filter

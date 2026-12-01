@@ -127,4 +127,17 @@ describe('FieldMatcher', () => {
     expect(res2.canonicalField).not.toBe('ROLE_DESCRIPTION');
     expect(res2.canonicalField).not.toBe('COVER_LETTER');
   });
+
+  it('correctly matches 10th and 12th grade percentage fields without falling back to generic CGPA', () => {
+    const r10 = FieldMatcher.match('', '', '10th Grade Percentage');
+    expect(r10.canonicalField).toBe('CLASS_10_PERCENTAGE');
+    expect(r10.canonicalField).not.toBe('CGPA');
+
+    const r12 = FieldMatcher.match('', '', '12th Grade Percentage');
+    expect(r12.canonicalField).toBe('CLASS_12_PERCENTAGE');
+    expect(r12.canonicalField).not.toBe('CGPA');
+
+    const cgpa = FieldMatcher.match('', '', 'CGPA / Percentage');
+    expect(cgpa.canonicalField).toBe('CGPA');
+  });
 });

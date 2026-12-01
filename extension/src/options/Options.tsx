@@ -270,13 +270,27 @@ export const Options: React.FC = () => {
           links: data.links as any,
         });
       }
-      for (const edu of data.education) {
-        await profileService.saveEducation(edu);
+      if (data.education && data.education.length > 0) {
+        const existingEdu = await profileService.getEducation();
+        for (const e of existingEdu) {
+          if (e.id.startsWith('edu-parsed-')) {
+            await profileService.deleteEducation(e.id);
+          }
+        }
+        for (const edu of data.education) {
+          await profileService.saveEducation(edu);
+        }
       }
       for (const exp of data.experience) {
         await profileService.saveExperience(exp);
       }
       if (data.projects && data.projects.length > 0) {
+        const existingProjects = await projectService.getProjects();
+        for (const p of existingProjects) {
+          if (p.id.startsWith('proj-parsed-')) {
+            await projectService.deleteProject(p.id);
+          }
+        }
         for (const proj of data.projects) {
           await projectService.saveProject(proj);
         }
@@ -741,13 +755,27 @@ export const Options: React.FC = () => {
                         links: data.links as any,
                       });
                     }
-                    for (const edu of data.education) {
-                      await profileService.saveEducation(edu);
+                    if (data.education && data.education.length > 0) {
+                      const existingEdu = await profileService.getEducation();
+                      for (const e of existingEdu) {
+                        if (e.id.startsWith('edu-parsed-')) {
+                          await profileService.deleteEducation(e.id);
+                        }
+                      }
+                      for (const edu of data.education) {
+                        await profileService.saveEducation(edu);
+                      }
                     }
                     for (const exp of data.experience) {
                       await profileService.saveExperience(exp);
                     }
                     if (data.projects && data.projects.length > 0) {
+                      const existingProjects = await projectService.getProjects();
+                      for (const p of existingProjects) {
+                        if (p.id.startsWith('proj-parsed-')) {
+                          await projectService.deleteProject(p.id);
+                        }
+                      }
                       for (const proj of data.projects) {
                         await projectService.saveProject(proj);
                       }
@@ -788,6 +816,13 @@ export const Options: React.FC = () => {
                 onUpdateStatus={async (id, newStatus) => {
                   await applicationService.updateStatus(id, newStatus);
                   setApplicationList(await applicationService.getApplications());
+                  const sj = await savedJobRepository.getById(id);
+                  if (sj) {
+                    await savedJobRepository.update(id, {
+                      status: newStatus === 'Applied' ? 'applied' : 'to-apply',
+                    });
+                    setSavedJobList(await savedJobRepository.getAll());
+                  }
                   showToast(`Status updated to ${newStatus}`);
                 }}
                 onSaveApplication={async (record) => {
