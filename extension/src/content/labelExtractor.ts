@@ -249,7 +249,7 @@ export class LabelExtractor {
   }
 
   static isInvalidPlaceholder(label: string): boolean {
-    const norm = label.toLowerCase().replace(/[^a-z0-9]/g, ' ').replace(/\s+/g, ' ').trim();
+    const norm = label.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ' ').replace(/\s+/g, ' ').trim();
     if (!norm) return true;
 
     // Filter internal system hashes, form IDs, and technical prefixes (e.g. rec_form_40797000000003149)

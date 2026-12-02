@@ -33,8 +33,17 @@ export const ResumeVaultView: React.FC<ResumeVaultViewProps> = ({
   const [parsingMessage, setParsingMessage] = useState<string | null>(null);
 
   const processAndParseFile = async (file: File, autoUpload = true) => {
+    if (isParsing) return;
+    if (file.size === 0) {
+      alert('The selected file is empty (0 bytes). Please upload a valid PDF resume.');
+      return;
+    }
     if (file.size > 15 * 1024 * 1024) {
       alert('File size exceeds 15 MB limit. Please select a standard resume PDF under 15 MB.');
+      return;
+    }
+    if (autoUpload && file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) {
+      alert('Only text-based PDF (.pdf) resume files are supported.');
       return;
     }
 
@@ -42,11 +51,15 @@ export const ResumeVaultView: React.FC<ResumeVaultViewProps> = ({
     setParsingMessage('Extracting text client-side...');
 
     try {
+      const text = await PDFParserService.extractText(file);
+      if (!text || !text.trim()) {
+        throw new Error('No extractable text found in this PDF. If this is a scanned or image-only PDF, please upload a text-based PDF.');
+      }
+
       if (autoUpload) {
         await onUpload(file);
       }
 
-      const text = await PDFParserService.extractText(file);
       setParsingMessage('Running heuristic profile extractor...');
 
       const parsed = ResumeParserService.parse(text);
@@ -54,7 +67,8 @@ export const ResumeVaultView: React.FC<ResumeVaultViewProps> = ({
       setShowPreviewModal(true);
     } catch (err) {
       console.warn('Failed to parse resume:', err);
-      alert('Could not parse resume text. You can still fill your profile manually.');
+      const msg = err instanceof Error ? err.message : 'Could not parse resume text. You can still fill your profile manually.';
+      alert(msg);
     } finally {
       setIsParsing(false);
       setParsingMessage(null);
@@ -71,9 +85,13 @@ export const ResumeVaultView: React.FC<ResumeVaultViewProps> = ({
 
   const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
+    if (isParsing) return;
     const file = e.dataTransfer.files?.[0];
-    if (file && (file.type === 'application/pdf' || file.name.endsWith('.pdf'))) {
+    if (!file) return;
+    if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
       await processAndParseFile(file, true);
+    } else {
+      alert('Only PDF (.pdf) resume files are supported.');
     }
   };
 
@@ -189,8 +207,8 @@ export const ResumeVaultView: React.FC<ResumeVaultViewProps> = ({
           className="drop"
           onDragOver={(e) => e.preventDefault()}
           onDrop={handleDrop}
-          style={{ cursor: 'pointer' }}
-          onClick={() => fileInputRef.current?.click()}
+          style={{ cursor: isParsing ? 'wait' : 'pointer' }}
+          onClick={() => !isParsing && fileInputRef.current?.click()}
         >
           <b style={{ color: 'var(--ink)', fontSize: '16px' }}>
             {isParsing ? (parsingMessage || 'Processing PDF...') : 'Drop a Resume PDF here'}

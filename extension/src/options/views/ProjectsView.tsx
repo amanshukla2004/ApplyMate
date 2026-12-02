@@ -186,9 +186,9 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                 </div>
 
                 <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', margin: '4px 0 6px 0' }}>
-                  {proj.liveUrl && (
+                  {proj.liveUrl && /^https?:\/\//i.test(proj.liveUrl.trim()) && (
                     <a
-                      href={proj.liveUrl}
+                      href={proj.liveUrl.trim()}
                       target="_blank"
                       rel="noreferrer"
                       style={{ color: 'var(--accent)', fontSize: '13px', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
@@ -196,9 +196,9 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                       🔗 {proj.liveUrl}
                     </a>
                   )}
-                  {proj.githubUrl && (
+                  {proj.githubUrl && /^https?:\/\//i.test(proj.githubUrl.trim()) && (
                     <a
-                      href={proj.githubUrl}
+                      href={proj.githubUrl.trim()}
                       target="_blank"
                       rel="noreferrer"
                       style={{ color: 'var(--muted)', fontSize: '13px', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}

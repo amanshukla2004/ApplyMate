@@ -232,27 +232,32 @@ export class MessageRouter {
             updatedAt: now,
           };
 
-          await savedJobRepository.save(initialRecord);
+          const savedRecord = await savedJobRepository.save(initialRecord);
+          const targetId = savedRecord.id;
 
           // Asynchronously perform full LLM extraction in background service worker
           (async () => {
             try {
               const extracted = await JobExtractorService.extract(rawText);
-              await savedJobRepository.update(newId, {
+              await savedJobRepository.update(targetId, {
                 ...extracted,
                 status: extracted.extractionStatus === 'failed' ? 'needs-review' : 'to-apply',
               });
             } catch (bgErr) {
               console.warn('[MessageRouter] Background job extraction error:', bgErr);
-              await savedJobRepository.update(newId, {
-                extractionStatus: 'failed',
-                extractionError: bgErr instanceof Error ? bgErr.message : String(bgErr),
-                status: 'needs-review',
-              });
+              try {
+                await savedJobRepository.update(targetId, {
+                  extractionStatus: 'failed',
+                  extractionError: bgErr instanceof Error ? bgErr.message : String(bgErr),
+                  status: 'needs-review',
+                });
+              } catch (updateErr) {
+                console.warn('[MessageRouter] Failed to mark extraction error:', updateErr);
+              }
             }
           })();
 
-          return { success: true, data: initialRecord };
+          return { success: true, data: savedRecord };
         } catch (err) {
           return { success: false, error: (err as Error).message };
         }

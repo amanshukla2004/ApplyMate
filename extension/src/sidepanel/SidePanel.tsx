@@ -196,6 +196,11 @@ export const SidePanel: React.FC = () => {
       const listener = (msg: any, sender: chrome.runtime.MessageSender) => {
         if (sender.id && sender.id !== chrome.runtime.id) return;
         if (!msg || typeof msg !== 'object') return;
+        if (msg.type === 'HAPPLIED_DATA_UPDATED') {
+          profileService.clearCache();
+          loadAllData();
+          return;
+        }
         if ((msg.type === 'WORKDAY_STEP_CHANGED' || msg.type === 'FORM_STEP_CHANGED') && msg.data) {
           processFields(msg.data.fields, msg.data.website);
           if (msg.data.stepTitle) {
@@ -208,7 +213,7 @@ export const SidePanel: React.FC = () => {
         chrome.runtime.onMessage.removeListener(listener);
       };
     }
-  }, [profile, educationList]);
+  }, [profile, educationList, experienceList, skillsList, projectList, clCompany, clJobTitle]);
 
   const loadAllData = async () => {
     try {
@@ -254,14 +259,18 @@ export const SidePanel: React.FC = () => {
         setShowOnboarding(true);
       }
 
-      // Auto-scan on load so detected fields appear immediately
-      handleScanForm(p, edu);
+      // Auto-scan on load so detected fields appear immediately with fresh data
+      handleScanForm(p, edu, exp);
     } catch (err) {
       console.warn('Failed to load side panel data:', err);
     }
   };
 
-  const handleScanForm = async (customProfile?: UserProfile, customEdu?: EducationRecord[]) => {
+  const handleScanForm = async (
+    customProfile?: UserProfile,
+    customEdu?: EducationRecord[],
+    customExp?: ExperienceRecord[]
+  ) => {
     setIsScanning(true);
     setErrorMessage(null);
     setFilledFieldIds(new Set());
@@ -281,7 +290,7 @@ export const SidePanel: React.FC = () => {
             hostname: 'docs.google.com',
             adapterName: 'Google Forms',
             title: 'Job Application',
-          }, customProfile, customEdu);
+          }, customProfile, customEdu, customExp);
           setIsScanning(false);
         }, 500);
         return;
@@ -304,7 +313,7 @@ export const SidePanel: React.FC = () => {
           return;
         }
 
-        processFields(response.data.fields, response.data.website, customProfile, customEdu);
+        processFields(response.data.fields, response.data.website, customProfile, customEdu, customExp);
       });
     } catch (err) {
       setIsScanning(false);
@@ -316,7 +325,8 @@ export const SidePanel: React.FC = () => {
     scanned: DetectedField[],
     site?: WebsiteMetadata,
     customProfile?: UserProfile,
-    customEdu?: EducationRecord[]
+    customEdu?: EducationRecord[],
+    customExp?: ExperienceRecord[]
   ) => {
     setFields(scanned);
     if (site) {
@@ -338,6 +348,7 @@ export const SidePanel: React.FC = () => {
 
     const activeProfile = customProfile || profile;
     const activeEdu = customEdu || educationList;
+    const activeExp = customExp || experienceList;
 
     const values: Record<string, string> = {};
     const selected = new Set<string>();
@@ -525,7 +536,7 @@ export const SidePanel: React.FC = () => {
       if (f.canonicalField === 'CURRENTLY_WORKING' && f.options && f.options.length > 0) {
         const hasStudentOpt = f.options.some((o) => (o.label || '').toLowerCase().includes('student'));
         if (hasStudentOpt) {
-          const isWorking = experienceList.some((e) => e.currentlyWorking && e.employmentType === 'Full-time');
+          const isWorking = activeExp.some((e) => e.currentlyWorking && e.employmentType === 'Full-time');
           const ug = activeEdu.find((e) => e.level === 'ug' || e.level === 'pg') || activeEdu[0];
           const gradYear = parseInt(String(ug?.graduationYear || ''), 10);
           const targetStatus = isWorking
@@ -907,11 +918,12 @@ export const SidePanel: React.FC = () => {
     try {
       if (typeof chrome !== 'undefined' && chrome.runtime) {
         chrome.runtime.sendMessage({ type: 'FILL_FIELDS', values: toFill }, () => {
-          if (chrome.runtime?.lastError) {
-            // Read to prevent unchecked runtime.lastError
-            console.warn('Fill fields warning:', chrome.runtime.lastError.message);
-          }
           setIsFilling(false);
+          if (chrome.runtime?.lastError) {
+            console.warn('Fill fields warning:', chrome.runtime.lastError.message);
+            setErrorMessage('Could not fill fields — refresh the webpage tab and try again.');
+            return;
+          }
           const newlyFilled = new Set(filledFieldIds);
           targetIds.forEach((id) => newlyFilled.add(id));
           setFilledFieldIds(newlyFilled);
@@ -2237,9 +2249,11 @@ export const SidePanel: React.FC = () => {
                                   <button type="button" onClick={() => copyToClipboard(`prj-gh-${idx}`, prj.githubUrl)} style={{ background: 'transparent', border: 'none', color: 'var(--primary)', fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}>
                                     {copiedKey === `prj-gh-${idx}` ? '✓ Copied' : 'Copy'}
                                   </button>
-                                  <a href={prj.githubUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--muted)' }} title="Open repo">
-                                    <ExternalLink size={11} />
-                                  </a>
+                                  {/^https?:\/\//i.test(prj.githubUrl.trim()) && (
+                                    <a href={prj.githubUrl.trim()} target="_blank" rel="noreferrer" style={{ color: 'var(--muted)' }} title="Open repo">
+                                      <ExternalLink size={11} />
+                                    </a>
+                                  )}
                                 </div>
                               )}
                               {prj.liveUrl && (
@@ -2248,9 +2262,11 @@ export const SidePanel: React.FC = () => {
                                   <button type="button" onClick={() => copyToClipboard(`prj-live-${idx}`, prj.liveUrl)} style={{ background: 'transparent', border: 'none', color: 'var(--primary)', fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}>
                                     {copiedKey === `prj-live-${idx}` ? '✓ Copied' : 'Copy'}
                                   </button>
-                                  <a href={prj.liveUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--muted)' }} title="Open demo">
-                                    <ExternalLink size={11} />
-                                  </a>
+                                  {/^https?:\/\//i.test(prj.liveUrl.trim()) && (
+                                    <a href={prj.liveUrl.trim()} target="_blank" rel="noreferrer" style={{ color: 'var(--muted)' }} title="Open demo">
+                                      <ExternalLink size={11} />
+                                    </a>
+                                  )}
                                 </div>
                               )}
                             </div>

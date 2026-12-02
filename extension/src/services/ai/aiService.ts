@@ -1,6 +1,12 @@
 import { chromeStorageClient } from '../storage/chromeStorage';
 import { answerService } from '../answerService';
 import {
+  buildModelDeprecationMessage,
+  fetchWithTimeout,
+  isModelDeprecationError,
+  resolveAiModel,
+} from './aiConfig';
+import {
   UserProfile,
   ProjectRecord,
   ExperienceRecord,
@@ -103,9 +109,11 @@ export class AIService {
     if (settings.aiApiKey && settings.aiApiKey.trim() !== '' && settings.aiEnabled !== false) {
       try {
         if (settings.aiProvider === 'groq') {
-          return await this.callGroq(prompt, settings.aiApiKey.trim());
+          const model = resolveAiModel('groq', settings.aiModel);
+          return await this.callGroq(prompt, settings.aiApiKey.trim(), model);
         } else if (settings.aiProvider === 'gemini') {
-          return await this.callGemini(prompt, settings.aiApiKey.trim());
+          const model = resolveAiModel('gemini', settings.aiModel);
+          return await this.callGemini(prompt, settings.aiApiKey.trim(), model);
         }
       } catch (err: any) {
         console.info('[happlied AI] Remote LLM unavailable, trying local fallback:', err?.message || err);
@@ -353,16 +361,9 @@ export class AIService {
       };
     }
 
-    // Compliance: US Citizen check
+    // Compliance: US Citizen / LPR must never be guessed from mailing address
     if (q.includes('u s citizen') || q.includes('lawful permanent resident') || q.includes('green card holder') || q.includes('us citizen')) {
-      const userCountry = (profile.address?.country || '').toLowerCase().trim();
-      const isUS = userCountry === 'united states' || userCountry === 'usa' || userCountry === 'us';
-      const target = isUS ? 'Yes' : 'No';
-      return {
-        answer: this.pickMatchingOption(target, options) || target,
-        confidence: 0.99,
-        groundedIn: [`Trade Control Screening: ${isUS ? 'US Citizen / Lawful Permanent Resident' : 'Non-US Citizen'}`],
-      };
+      return null;
     }
 
     // Compliance: Citizenship country
@@ -688,9 +689,9 @@ export class AIService {
 
     if (normTarget === 'no' || normTarget === 'false') {
       const hit = options.find((o) => {
-        const l = o.label.toLowerCase();
-        const v = o.value.toLowerCase();
-        return l.startsWith('no') || v === 'false' || v === 'no' || v === '0';
+        const l = o.label.toLowerCase().trim();
+        const v = o.value.toLowerCase().trim();
+        return /^no(?:\b|$)/i.test(l) || v === 'false' || v === 'no' || v === '0';
       });
       if (hit) return hit.value || hit.label;
     }
@@ -703,9 +704,10 @@ export class AIService {
       if (hit) return hit.value || hit.label;
     }
 
-    // Partial label match
+    // Partial label match (skip empty/punctuation-only placeholder labels like "---")
     for (const opt of options) {
       const normLabel = this.normalize(opt.label);
+      if (!normLabel) continue;
       if (normLabel.includes(normTarget) || normTarget.includes(normLabel)) {
         return opt.value || opt.label;
       }
@@ -743,7 +745,8 @@ export class AIService {
       const jaccard = union > 0 ? intersection / union : 0;
       const minLen = Math.min(qTokens.size, ansTokens.size);
       const overlap = minLen > 0 ? intersection / minLen : 0;
-      const score = Math.max(jaccard, overlap * 0.85);
+      // Require at least 2 shared tokens or strong overall Jaccard similarity so 1-word entries don't hijack unrelated questions
+      const score = intersection >= 2 || jaccard >= 0.65 ? Math.max(jaccard, overlap * 0.85) : jaccard;
 
       if (score > maxSimilarity) {
         maxSimilarity = score;
@@ -1448,10 +1451,17 @@ export class AIService {
 
     const topProjects = rankedProjects.slice(0, 3);
     const topExp = rankedExp[0];
-    const edu = education[0];
+    const edu = education.find((e) => e.level === 'ug' || e.level === 'pg') || education[0];
+    const safeQuestion = this.sanitizeExternalString(question, 2000);
+    const locationParts = [profile.address?.city, profile.address?.state, profile.address?.country].filter(Boolean);
+    const locationStr = locationParts.length > 0 ? locationParts.join(', ') : 'Not specified';
+    const workAuthStr = profile.preferences?.workAuthorizationStatus || 'Not specified';
 
     const optionsStr = options && options.length > 0
-      ? `\nAvailable Multiple Choice Options:\n${options.map((o) => `- "${o.label}" (value: "${o.value}")`).join('\n')}\nRule: If an exact option fits, return ONLY that option's exact label or value.`
+      ? `\nAvailable Multiple Choice Options:\n${options
+          .slice(0, 50)
+          .map((o) => `- "${this.sanitizeExternalString(o.label, 200)}" (value: "${this.sanitizeExternalString(o.value, 200)}")`)
+          .join('\n')}\nRule: If an exact option fits, return ONLY that option's exact label or value.`
       : '';
 
     return `You are happlied, an expert career copilot. Draft a concise, factual, professional answer for the job application question below.
@@ -1466,17 +1476,17 @@ STRICT SECURITY & ACCURACY RULES:
    - Deliver a polished, natural answer (2-3 sentences) that sounds like a top engineering candidate, never robotic or fragmented.
 
 <candidate_facts>
-Name: ${profile.personal.fullName}
-Education: ${edu ? `${edu.degree} in ${edu.branch} at ${edu.institution} (CGPA: ${edu.cgpa}, Grad Year: ${edu.graduationYear})` : 'Not specified'}
-Location: ${profile.address?.city}, ${profile.address?.state}, ${profile.address?.country}
-Work Authorization: ${profile.preferences?.workAuthorizationStatus} (Sponsorship required: ${profile.preferences?.requiresVisaSponsorship ? 'Yes' : 'No'})
+Name: ${profile.personal?.fullName || 'Candidate'}
+Education: ${edu ? `${edu.degree} in ${edu.branch} at ${edu.institution}${edu.cgpa ? ` (CGPA: ${edu.cgpa}, Grad Year: ${edu.graduationYear})` : ` (Grad Year: ${edu.graduationYear})`}` : 'Not specified'}
+Location: ${locationStr}
+Work Authorization: ${workAuthStr} (Sponsorship required: ${profile.preferences?.requiresVisaSponsorship ? 'Yes' : 'No'})
 Notice Period: ${profile.preferences?.noticePeriodDays || 'Immediate'}
-Key Projects: ${topProjects.map((p) => `"${p.name}": ${p.shortDescription} (Tech: ${p.technologies.join(', ')})`).join('; ')}
-Experience: ${topExp ? `${topExp.designation} at ${topExp.companyName}: ${topExp.description}` : 'None'}
+Key Projects: ${topProjects.map((p) => `"${p.name}": ${p.shortDescription || ''} (Tech: ${(p.technologies || []).join(', ')})`).join('; ') || 'None'}
+Experience: ${topExp ? `${topExp.designation} at ${topExp.companyName}: ${topExp.description || ''}` : 'None'}
 </candidate_facts>
 
 <untrusted_question>
-${question}
+${safeQuestion}
 </untrusted_question>${optionsStr}
 
 Provide your answer:`;
@@ -1485,7 +1495,7 @@ Provide your answer:`;
   private normalize(str: string): string {
     return (str || '')
       .toLowerCase()
-      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
       .replace(/\s+/g, ' ')
       .trim();
   }
@@ -1503,22 +1513,26 @@ Provide your answer:`;
       .filter((w) => w.length > 2 && !stopwords.has(w));
   }
 
-  private async callGroq(prompt: string, apiKey: string): Promise<GeneratedAnswerResult> {
+  private async callGroq(prompt: string, apiKey: string, model: string): Promise<GeneratedAnswerResult> {
     const key = apiKey.trim();
     if (!key) throw new Error('Groq API key is empty');
 
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${key}`,
+    const res = await fetchWithTimeout(
+      'https://api.groq.com/openai/v1/chat/completions',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'user', content: prompt }],
+          temperature: 0.2,
+        }),
       },
-      body: JSON.stringify({
-        model: 'llama-3.3-70b-versatile',
-        messages: [{ role: 'user', content: prompt }],
-        temperature: 0.2,
-      }),
-    });
+      20000
+    );
 
     if (!res.ok) {
       let errMsg = `HTTP ${res.status}`;
@@ -1527,36 +1541,46 @@ Provide your answer:`;
         errMsg = errJson?.error?.message || errJson?.message || res.statusText || errMsg;
       } catch {
         errMsg = res.statusText || errMsg;
+      }
+      if (isModelDeprecationError(res.status, errMsg)) {
+        throw new Error(buildModelDeprecationMessage('groq', model));
       }
       throw new Error(`Groq API error (${res.status}): ${errMsg}`);
     }
 
     const data = await res.json();
-    const rawAnswer = data.choices[0]?.message?.content?.trim() || '';
+    const rawAnswer = data?.choices?.[0]?.message?.content?.trim() || '';
     const answer = this.sanitizeModelOutput(rawAnswer);
+    if (!answer) {
+      throw new Error('Groq returned an empty response');
+    }
 
     return {
       answer,
       confidence: 0.92,
-      groundedIn: ['Groq AI (Llama 3.3)', 'Contextual RAG Profile'],
+      groundedIn: [`Groq AI (${model})`, 'Contextual RAG Profile'],
     };
   }
 
-  private async callGemini(prompt: string, apiKey: string): Promise<GeneratedAnswerResult> {
+  private async callGemini(prompt: string, apiKey: string, model: string): Promise<GeneratedAnswerResult> {
     const key = apiKey.trim();
     if (!key) throw new Error('Gemini API key is empty');
 
-    const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent';
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': key,
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': key,
+        },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+        }),
       },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-      }),
-    });
+      20000
+    );
 
     if (!res.ok) {
       let errMsg = `HTTP ${res.status}`;
@@ -1566,17 +1590,23 @@ Provide your answer:`;
       } catch {
         errMsg = res.statusText || errMsg;
       }
+      if (isModelDeprecationError(res.status, errMsg)) {
+        throw new Error(buildModelDeprecationMessage('gemini', model));
+      }
       throw new Error(`Gemini API error (${res.status}): ${errMsg}`);
     }
 
     const data = await res.json();
-    const rawAnswer = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+    const rawAnswer = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
     const answer = this.sanitizeModelOutput(rawAnswer);
+    if (!answer) {
+      throw new Error('Gemini returned an empty or safety-blocked response');
+    }
 
     return {
       answer,
       confidence: 0.94,
-      groundedIn: ['Gemini AI', 'Contextual RAG Profile'],
+      groundedIn: [`Gemini AI (${model})`, 'Contextual RAG Profile'],
     };
   }
 
@@ -1624,9 +1654,11 @@ Provide your answer:`;
 
     const detectedSkills = Array.from(detectedSkillsSet);
 
-    const matchedSkills = detectedSkills.filter((skill) =>
-      userSkillsNorm.some((us) => us === skill || us.includes(skill) || skill.includes(us))
-    );
+    const matchedSkills = detectedSkills.filter((skill) => {
+      const escapedSkill = skill.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const boundaryRegex = new RegExp(`(?:^|[^a-zA-Z0-9_#+.])${escapedSkill}(?:$|[^a-zA-Z0-9_#+.])`, 'i');
+      return userSkillsNorm.some((us) => us === skill || boundaryRegex.test(us));
+    });
 
     const missingSkills = detectedSkills.filter(
       (skill) => !matchedSkills.includes(skill)
@@ -1704,18 +1736,20 @@ Provide your answer:`;
       try {
         const prompt = this.buildCoverLetterPrompt(req);
         if (settings.aiProvider === 'groq') {
-          const res = await this.callGroq(prompt, settings.aiApiKey.trim());
+          const model = resolveAiModel('groq', settings.aiModel);
+          const res = await this.callGroq(prompt, settings.aiApiKey.trim(), model);
           return {
             coverLetter: res.answer,
             tone: req.tone,
-            groundedIn: ['Groq AI (Llama 3.3)', 'User Profile', 'Projects'],
+            groundedIn: [`Groq AI (${model})`, 'User Profile', 'Projects'],
           };
         } else if (settings.aiProvider === 'gemini') {
-          const res = await this.callGemini(prompt, settings.aiApiKey.trim());
+          const model = resolveAiModel('gemini', settings.aiModel);
+          const res = await this.callGemini(prompt, settings.aiApiKey.trim(), model);
           return {
             coverLetter: res.answer,
             tone: req.tone,
-            groundedIn: ['Gemini AI', 'User Profile', 'Projects'],
+            groundedIn: [`Gemini AI (${model})`, 'User Profile', 'Projects'],
           };
         }
       } catch (err: any) {

@@ -64,6 +64,7 @@ if (chrome.commands && chrome.commands.onCommand) {
           await TabManager.ensureContentScriptInjected(tab.id);
           let profilePayload: any = undefined;
           try {
+            profileService.clearCache();
             const [profile, edu, exp, skills, answers, projects] = await Promise.all([
               profileService.getProfile(),
               profileService.getEducation(),

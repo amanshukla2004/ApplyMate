@@ -102,14 +102,32 @@ export class ApplicationService {
     return invalidPrefixes.some((p) => p.test(t));
   }
 
+  private normalizeJobUrl(rawUrl?: string): string {
+    const trimmed = (rawUrl || '').trim();
+    if (!trimmed) return '';
+    try {
+      const parsed = new URL(trimmed);
+      // Strip tracking params while preserving job-identifying query params (gh_jid, jobId, jk, etc.)
+      const trackingParams = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'fbclid', 'gclid', 'ref', 'source'];
+      trackingParams.forEach((p) => parsed.searchParams.delete(p));
+      const query = parsed.searchParams.toString();
+      const path = parsed.pathname.replace(/\/+$/, '');
+      return `${parsed.origin.toLowerCase()}${path.toLowerCase()}${query ? `?${query}` : ''}`;
+    } catch {
+      return trimmed.replace(/\/+$/, '').toLowerCase();
+    }
+  }
+
   async findDuplicate(companyName: string, jobTitle: string, jobUrl?: string): Promise<ApplicationRecord | null> {
     const records = await this.getApplications();
     const cleanComp = (companyName || '').toLowerCase().trim();
     const cleanRole = (jobTitle || '').toLowerCase().trim();
-    const cleanUrl = (jobUrl || '').split('?')[0].replace(/\/+$/, '').toLowerCase().trim();
+    const cleanUrl = this.normalizeJobUrl(jobUrl);
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    const nowMs = Date.now();
 
     for (const rec of records) {
-      const recUrl = (rec.jobUrl || '').split('?')[0].replace(/\/+$/, '').toLowerCase().trim();
+      const recUrl = this.normalizeJobUrl(rec.jobUrl);
 
       // Same URL match
       if (cleanUrl && recUrl && cleanUrl === recUrl) {
@@ -117,10 +135,12 @@ export class ApplicationService {
       }
 
       // Same company + role within recent timeframe (7 days)
-      if (
-        rec.companyName.toLowerCase().trim() === cleanComp &&
-        rec.jobTitle.toLowerCase().trim() === cleanRole
-      ) {
+      const recComp = (rec.companyName || '').toLowerCase().trim();
+      const recRole = (rec.jobTitle || '').toLowerCase().trim();
+      const recTime = new Date(rec.applicationDate || rec.createdAt || 0).getTime();
+      const within7Days = Number.isFinite(recTime) ? Math.abs(nowMs - recTime) <= sevenDaysMs : true;
+
+      if (cleanComp && cleanRole && recComp === cleanComp && recRole === cleanRole && within7Days) {
         return rec;
       }
     }
@@ -192,16 +212,23 @@ export class ApplicationService {
     return 'Company Portal';
   }
 
+  private escapeCsvCell(val?: string | null): string {
+    const str = String(val ?? '');
+    // Neutralize CSV formula injection (CWE-1236)
+    const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+
   exportToCSV(applications: ApplicationRecord[]): string {
     const headers = ['Company', 'Job Title', 'Platform', 'Status', 'Application Date', 'Job URL', 'Notes'];
     const rows = applications.map((app) => [
-      `"${(app.companyName || '').replace(/"/g, '""')}"`,
-      `"${(app.jobTitle || '').replace(/"/g, '""')}"`,
-      `"${(app.platform || this.detectPlatformFromUrl(app.jobUrl) || 'Direct').replace(/"/g, '""')}"`,
-      `"${(app.status || '').replace(/"/g, '""')}"`,
-      `"${(app.applicationDate || '').replace(/"/g, '""')}"`,
-      `"${(app.jobUrl || '').replace(/"/g, '""')}"`,
-      `"${(app.notes || '').replace(/"/g, '""')}"`,
+      this.escapeCsvCell(app.companyName),
+      this.escapeCsvCell(app.jobTitle),
+      this.escapeCsvCell(app.platform || this.detectPlatformFromUrl(app.jobUrl) || 'Direct'),
+      this.escapeCsvCell(app.status),
+      this.escapeCsvCell(app.applicationDate),
+      this.escapeCsvCell(app.jobUrl),
+      this.escapeCsvCell(app.notes),
     ]);
     return [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
   }

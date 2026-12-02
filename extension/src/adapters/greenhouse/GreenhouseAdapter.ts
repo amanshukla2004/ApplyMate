@@ -117,11 +117,13 @@ export class GreenhouseAdapter implements FormAdapter {
         f.canonicalField = 'BACKLOGS';
         f.confidence = 1.0;
         f.status = 'MATCHED';
-      } else if (id === 'resume' || name.includes('resume') || label.includes('resume')) {
+      } else if (
+        f.fieldType === 'file' &&
+        (id === 'resume' || name.includes('resume') || label.includes('resume'))
+      ) {
         f.canonicalField = 'RESUME';
         f.confidence = 1.0;
         f.status = 'MATCHED';
-        f.fieldType = 'file';
         f.label = 'Resume / CV';
       } else if (id.includes('cover_letter') || name.includes('cover_letter') || label.includes('cover letter')) {
         f.canonicalField = 'COVER_LETTER';

@@ -37,8 +37,17 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [resumeDriveUrl, setResumeDriveUrl] = useState(profile?.links?.resumeDriveUrl || '');
 
   const handleFileUpload = async (file: File) => {
+    if (isParsing) return;
+    if (file.size === 0) {
+      setParseMessage('The selected file is empty (0 bytes). Please upload a valid PDF resume.');
+      return;
+    }
     if (file.size > 15 * 1024 * 1024) {
       alert('File size exceeds 15 MB limit. Please select a resume PDF under 15 MB.');
+      return;
+    }
+    if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) {
+      setParseMessage('Only text-based PDF (.pdf) files are supported.');
       return;
     }
 
@@ -46,10 +55,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     setParseMessage('Reading PDF buffer locally (Zero-Cloud)...');
 
     try {
-      await resumeService.saveResume(file, file.name);
-
       setParseMessage('Extracting skills, contact details & education...');
       const extractedText = await PDFParserService.extractText(file);
+      if (!extractedText || !extractedText.trim()) {
+        throw new Error('No extractable text found. Scanned/image-only PDFs cannot be parsed.');
+      }
+
+      await resumeService.saveResume(file, file.name);
       const data = ResumeParserService.parse(extractedText);
 
       setParseMessage('Saving profile data into local vault...');
@@ -136,6 +148,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (file) handleFileUpload(file);
+          e.target.value = '';
         }}
       />
 
@@ -212,6 +225,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault();
+                if (isParsing) return;
                 const file = e.dataTransfer.files?.[0];
                 if (file) handleFileUpload(file);
               }}

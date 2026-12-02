@@ -213,8 +213,13 @@ export class OracleCloudAdapter implements FormAdapter {
           const searchInput = popup.querySelector<HTMLInputElement>('input, [class*="oj-listbox-search"]');
           if (searchInput) {
             searchInput.focus();
-            searchInput.value = normVal;
-            searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+            const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+            if (descriptor?.set) {
+              descriptor.set.call(searchInput, normVal);
+            } else {
+              searchInput.value = normVal;
+            }
+            searchInput.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
             await new Promise((r) => setTimeout(r, 200));
           }
 

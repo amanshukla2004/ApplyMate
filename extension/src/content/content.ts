@@ -148,22 +148,25 @@ async function handleFillFields(values: Record<string, string>) {
     const adapter = adapterRegistry.getActiveAdapter();
     const results = await adapter.fillFields(values);
 
-    // Apply 2-second sage visual highlight to filled inputs
-    for (const [id] of Object.entries(values)) {
-      const el = domScanner.getElement(id);
-      if (el) {
-        el.style.outline = '2px solid #AEAC78';
-        el.style.outlineOffset = '2px';
-        setTimeout(() => {
-          el.style.outline = '';
-          el.style.outlineOffset = '';
-        }, 2000);
-      }
-    }
-
     const total = results.length;
     const success = results.filter((r) => r.success).length;
     const failed = total - success;
+
+    // Apply 2-second sage visual highlight only to fields that actually succeeded
+    for (const res of results) {
+      if (!res.success) continue;
+      const el = domScanner.getElement(res.fieldId);
+      if (el) {
+        const prevOutline = el.style.outline;
+        const prevOffset = el.style.outlineOffset;
+        el.style.outline = '2px solid #AEAC78';
+        el.style.outlineOffset = '2px';
+        setTimeout(() => {
+          el.style.outline = prevOutline;
+          el.style.outlineOffset = prevOffset;
+        }, 2000);
+      }
+    }
 
     return {
       success: true,
@@ -187,6 +190,7 @@ let globalToastFn: ((msg: string, isError?: boolean) => void) | null = null;
 
 function initFloatingWidget(): boolean {
   if (typeof document === 'undefined' || !document.body) return false;
+  if (typeof window !== 'undefined' && window.top !== window.self) return false;
   if (
     document.getElementById('happlied-shadow-host') ||
     document.getElementById('happlymate-shadow-host') ||
@@ -204,7 +208,7 @@ function initFloatingWidget(): boolean {
   host.style.zIndex = '2147483647';
   host.style.touchAction = 'none';
 
-  const shadow = host.attachShadow({ mode: 'open' });
+  const shadow = host.attachShadow({ mode: 'closed' });
 
   const style = document.createElement('style');
   style.textContent = `
@@ -375,6 +379,7 @@ function initFloatingWidget(): boolean {
   fab.addEventListener('pointercancel', onPointerFinish);
 
   fab.addEventListener('click', async (e) => {
+    if (!e.isTrusted) return;
     if (hasMoved) {
       e.preventDefault();
       e.stopPropagation();
@@ -426,23 +431,27 @@ function initFloatingWidget(): boolean {
 function initKeyboardShortcut() {
   if (typeof window === 'undefined') return;
 
-  window.addEventListener(
-    'keydown',
-    (e: KeyboardEvent) => {
-      const isAlt = e.altKey || (!e.ctrlKey && e.metaKey);
-      const isKeyA = e.key === 'a' || e.key === 'A' || e.code === 'KeyA';
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (typeof chrome === 'undefined' || !chrome.runtime?.id) {
+      window.removeEventListener('keydown', onKeyDown, true);
+      return;
+    }
+    if (!e.isTrusted) return;
 
-      if (isAlt && isKeyA && !e.ctrlKey) {
-        e.preventDefault();
-        e.stopPropagation();
-        initFloatingWidget();
-        executeAutofillFromProfile().catch((err) => {
-          console.warn('[happlied] Autofill shortcut error:', err);
-        });
-      }
-    },
-    true // Capture phase to fire before page input handlers
-  );
+    const isAltOnly = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+    const isKeyA = e.key === 'a' || e.key === 'A' || e.code === 'KeyA';
+
+    if (isAltOnly && isKeyA) {
+      e.preventDefault();
+      e.stopPropagation();
+      initFloatingWidget();
+      executeAutofillFromProfile().catch((err) => {
+        console.warn('[happlied] Autofill shortcut error:', err);
+      });
+    }
+  };
+
+  window.addEventListener('keydown', onKeyDown, true);
 }
 
 // Dynamic Watcher to handle single-page apps (Zoho Recruit, Greenhouse, Workday, etc.)
@@ -452,17 +461,18 @@ function initWidgetWatcher() {
 
   initFloatingWidget();
 
-  // Sequential retries for SPAs loading content dynamically
-  setTimeout(initFloatingWidget, 400);
-  setTimeout(initFloatingWidget, 1200);
-  setTimeout(initFloatingWidget, 2500);
-  setTimeout(initFloatingWidget, 4500);
-
-  if (typeof MutationObserver !== 'undefined') {
+  if (typeof MutationObserver !== 'undefined' && !document.getElementById('happlied-shadow-host')) {
     const observer = new MutationObserver(() => {
+      if (typeof chrome === 'undefined' || !chrome.runtime?.id) {
+        observer.disconnect();
+        return;
+      }
       clearTimeout(widgetDebounceTimer);
       widgetDebounceTimer = setTimeout(() => {
         initFloatingWidget();
+        if (document.getElementById('happlied-shadow-host')) {
+          observer.disconnect();
+        }
       }, 300);
     });
 
@@ -515,9 +525,14 @@ async function executeAutofillFromProfile(passedProfileData?: {
       p?.fullName ||
       p?.email ||
       p?.phone ||
+      profile?.address?.city ||
+      profile?.address?.country ||
+      profile?.links?.linkedin ||
+      profile?.links?.github ||
       (edu && edu.length > 0) ||
       (exp && exp.length > 0) ||
-      (skills && skills.length > 0)
+      (skills && skills.length > 0) ||
+      (projects && projects.length > 0)
     );
 
     if (!hasAnyData) {
@@ -533,6 +548,19 @@ async function executeAutofillFromProfile(passedProfileData?: {
 
     for (const f of fields) {
       if (f.fieldType === 'file') continue;
+
+      // Never overwrite values the user has already typed into text/textarea inputs
+      const existingEl = domScanner.getElement(f.id);
+      if (
+        existingEl &&
+        (existingEl.tagName === 'INPUT' || existingEl.tagName === 'TEXTAREA') &&
+        f.fieldType !== 'checkbox' &&
+        f.fieldType !== 'radio' &&
+        (existingEl as HTMLInputElement).value.trim() !== ''
+      ) {
+        continue;
+      }
+
       const cField = f.canonicalField || '';
       const occurrenceIndex = canonicalCounters[cField] || 0;
       canonicalCounters[cField] = occurrenceIndex + 1;
@@ -786,15 +814,18 @@ async function executeAutofillFromProfile(passedProfileData?: {
     const results = await adapter.fillFields(values);
     const successful = results.filter((r) => r.success).length;
 
-    // Apply brand sage outline for 2s
-    for (const [id] of Object.entries(values)) {
-      const el = domScanner.getElement(id);
+    // Apply brand sage outline for 2s only to fields that succeeded
+    for (const res of results) {
+      if (!res.success) continue;
+      const el = domScanner.getElement(res.fieldId);
       if (el) {
+        const prevOutline = el.style.outline;
+        const prevOffset = el.style.outlineOffset;
         el.style.outline = '2px solid #AEAC78';
         el.style.outlineOffset = '2px';
         setTimeout(() => {
-          el.style.outline = '';
-          el.style.outlineOffset = '';
+          el.style.outline = prevOutline;
+          el.style.outlineOffset = prevOffset;
         }, 2000);
       }
     }
@@ -922,9 +953,10 @@ function resolveCanonicalValue(
   if (!profile || !canonical) return '';
   switch (canonical) {
     case 'PREFIX': {
-      const g = (profile.personal?.gender || '').toLowerCase();
-      if (g.includes('female') || g === 'f' || g.includes('woman')) return 'Ms.';
-      return 'Mr.';
+      const g = (profile.personal?.gender || '').toLowerCase().trim();
+      if (g === 'female' || g === 'f' || g.includes('woman')) return 'Ms.';
+      if (g === 'male' || g === 'm' || g === 'man') return 'Mr.';
+      return '';
     }
     case 'FIRST_NAME':
       return profile.personal?.firstName || '';
@@ -1051,19 +1083,25 @@ function resolveCanonicalValue(
       }
       return '';
     }
-    case 'START_MONTH':
-      return edu?.[0]?.startMonth || '';
+    case 'START_MONTH': {
+      const targetEdu = sectionIndex > 0 ? edu?.[sectionIndex] : edu?.[0];
+      return targetEdu?.startMonth || '';
+    }
     case 'START_YEAR': {
       const ugList = edu?.filter((e: any) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && e.startYear && e.level !== '10th' && e.level !== '12th') || [];
       const bestUg = ugList.find((e: any) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu?.find((e: any) => e.level === 'ug') || edu?.[0];
-      return bestUg?.startYear && bestUg.startYear !== 'N/A' ? bestUg.startYear.toString() : '';
+      const targetEdu = sectionIndex === 0 ? bestUg : (edu?.find((e: any) => e.level === '12th') || edu?.[sectionIndex]);
+      return targetEdu?.startYear && targetEdu.startYear !== 'N/A' ? targetEdu.startYear.toString() : '';
     }
-    case 'END_MONTH':
-      return edu?.[0]?.endMonth || '';
+    case 'END_MONTH': {
+      const targetEdu = sectionIndex > 0 ? edu?.[sectionIndex] : edu?.[0];
+      return targetEdu?.endMonth || '';
+    }
     case 'END_YEAR': {
       const ugList = edu?.filter((e: any) => (e.level === 'ug' || e.level === 'pg' || e.level === 'other') && e.graduationYear && e.level !== '10th' && e.level !== '12th') || [];
       const bestUg = ugList.find((e: any) => /b\.?tech|be|bachelor|master|m\.?tech|bsc|bca|mca/i.test(e.degree || '')) || ugList[0] || edu?.find((e: any) => e.level === 'ug') || edu?.[0];
-      return bestUg?.graduationYear && bestUg.graduationYear !== 'N/A' ? bestUg.graduationYear.toString() : '';
+      const targetEdu = sectionIndex === 0 ? bestUg : (edu?.find((e: any) => e.level === '12th') || edu?.[sectionIndex]);
+      return targetEdu?.graduationYear && targetEdu.graduationYear !== 'N/A' ? targetEdu.graduationYear.toString() : '';
     }
     case 'CLASS_10_PERCENTAGE': {
       const e10 = edu?.find((e: any) => e.level === '10th');
@@ -1164,23 +1202,20 @@ function resolveCanonicalValue(
       if (!profile.preferences?.workModel) return '';
       return profile.preferences.workModel === 'Remote' ? 'No' : 'Yes';
     }
-    case 'US_CITIZEN': {
-      const country = (profile.address?.country || '').toLowerCase().trim();
-      if (!country) return '';
-      return (country === 'united states' || country === 'usa' || country === 'us') ? 'Yes' : 'No';
-    }
+    case 'US_CITIZEN':
+      return '';
     case 'CITIZENSHIP':
       return profile.address?.country || '';
     case 'FOREIGN_RESIDENCY':
-      return 'None';
+      return '';
     case 'FOREIGN_RESIDENCY_NON_CITIZEN':
-      return 'None';
+      return '';
     case 'FUTURE_OPPORTUNITIES':
-      return 'Yes';
+      return '';
     case 'CONSENT_DATA_PROTECTION':
     case 'CONSENT_TERMS':
     case 'CONSENT_DEMOGRAPHIC':
-      return 'Yes';
+      return '';
     case 'NOTICE_PERIOD':
       return profile.preferences?.noticePeriodDays || '';
     case 'CURRENT_CTC':
@@ -1201,13 +1236,14 @@ function resolveCanonicalValue(
       return ug.branch && ug.branch !== 'N/A' ? `${ug.degree} in ${ug.branch}` : ug.degree;
     }
     case 'POSITION_APPLIED':
-      return profile.preferences?.preferredTitles?.[0] || 'Software Engineer';
+      return profile.preferences?.preferredTitles?.[0] || '';
     case 'EXPERIENCE_LEVEL': {
-      const hasFullTime = exp?.some((e: any) => e.employmentType === 'Full-time');
-      const hasIntern = exp?.some((e: any) => e.employmentType === 'Internship');
+      if (!exp || exp.length === 0) return '';
+      const hasFullTime = exp.some((e: any) => e.employmentType === 'Full-time');
+      const hasIntern = exp.some((e: any) => e.employmentType === 'Internship');
       if (hasFullTime) return '1–2 years';
       if (hasIntern) return 'Internship experience';
-      return 'Fresher';
+      return '';
     }
     case 'PROJECT_1_LIVE_URL':
       return projects[0]?.liveUrl || '';
@@ -1453,14 +1489,10 @@ function detectCurrentStepIndicator(): string {
       if (title) return title;
     }
 
-    // Google Forms Page Indicator (e.g. "Page 2 of 10")
-    const gformMatch = document.body?.innerText?.match(/Page\s+(\d+)\s+of\s+(\d+)/i);
-    if (gformMatch) {
-      return `Page ${gformMatch[1]} of ${gformMatch[2]}`;
-    }
-
-    // Workday / Generic step headers
-    const headerMatch = document.querySelector('[data-automation-id*="pageHeader"], [data-automation-id*="wizard"], [role="progressbar"]');
+    // Workday / Generic / Google Forms step headers (avoid full document.body.innerText reflow)
+    const headerMatch = document.querySelector(
+      '[data-automation-id*="pageHeader"], [data-automation-id*="wizard"], [role="progressbar"], [aria-label*="Page "]'
+    );
     if (headerMatch) {
       const text = (headerMatch.textContent || headerMatch.getAttribute('aria-label') || headerMatch.getAttribute('aria-valuenow') || '').trim();
       if (text) return text.slice(0, 50);
@@ -1529,6 +1561,10 @@ function initWorkdayWizardWatcher() {
 
   if (typeof MutationObserver !== 'undefined' && document.body) {
     const observer = new MutationObserver(() => {
+      if (typeof chrome === 'undefined' || !chrome.runtime?.id) {
+        observer.disconnect();
+        return;
+      }
       checkWizardStepChange();
     });
     observer.observe(document.body, { childList: true, subtree: true });

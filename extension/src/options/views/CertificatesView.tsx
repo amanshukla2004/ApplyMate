@@ -87,9 +87,9 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
                 {cert.issueDate && <Pill variant="i">Issued {cert.issueDate}</Pill>}
                 {cert.credentialId && <Pill variant="a">ID: {cert.credentialId}</Pill>}
               </div>
-              {cert.credentialUrl && (
+              {cert.credentialUrl && /^https?:\/\//i.test(cert.credentialUrl.trim()) && (
                 <a
-                  href={cert.credentialUrl}
+                  href={cert.credentialUrl.trim()}
                   target="_blank"
                   rel="noopener noreferrer"
                   style={{

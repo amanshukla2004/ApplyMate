@@ -87,9 +87,19 @@ export const EducationView: React.FC<EducationViewProps> = ({
   const [twelfth, setTwelfth] = useState<TierState>(() => getTierData('12th', 'Class 12th (Higher Secondary)'));
   const [ug, setUg] = useState<TierState>(() => getTierData('ug', 'Undergraduate (UG)'));
   const [pg, setPg] = useState<TierState>(() => getTierData('pg', 'Postgraduate (PG)'));
+  const lastSavedTierRef = React.useRef<'10th' | '12th' | 'ug' | 'pg' | null>(null);
 
-  // Sync state when educationList updates from outside
+  // Sync state when educationList updates from outside, preserving unsaved edits in other tiers after single-tier save
   useEffect(() => {
+    const savedTier = lastSavedTierRef.current;
+    if (savedTier) {
+      lastSavedTierRef.current = null;
+      if (savedTier === '10th') setTenth(getTierData('10th', 'Class 10th (Secondary)'));
+      else if (savedTier === '12th') setTwelfth(getTierData('12th', 'Class 12th (Higher Secondary)'));
+      else if (savedTier === 'ug') setUg(getTierData('ug', 'Undergraduate (UG)'));
+      else if (savedTier === 'pg') setPg(getTierData('pg', 'Postgraduate (PG)'));
+      return;
+    }
     setTenth(getTierData('10th', 'Class 10th (Secondary)'));
     setTwelfth(getTierData('12th', 'Class 12th (Higher Secondary)'));
     setUg(getTierData('ug', 'Undergraduate (UG)'));
@@ -166,6 +176,7 @@ export const EducationView: React.FC<EducationViewProps> = ({
     else if (level === 'ug') rec = tierToRecord(ug, 'ug');
     else rec = tierToRecord(pg, 'pg');
 
+    lastSavedTierRef.current = level;
     await onSave(rec);
     setSavedSuccessKey(level);
     setTimeout(() => setSavedSuccessKey(null), 2000);

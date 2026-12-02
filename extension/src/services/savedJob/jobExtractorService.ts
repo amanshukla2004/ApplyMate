@@ -1,6 +1,12 @@
 import { SavedJobExtractionSchema, SavedJobExtractionData, ExtractionStatus } from '../../types/savedJob';
 import { chromeStorageClient } from '../storage/chromeStorage';
 import { boundTextInput } from '../../utils/security';
+import {
+  buildModelDeprecationMessage,
+  fetchWithTimeout,
+  isModelDeprecationError,
+  resolveAiModel,
+} from '../ai/aiConfig';
 
 export class JobExtractorService {
   /**
@@ -174,7 +180,7 @@ export class JobExtractorService {
     const settings = await chromeStorageClient.getSettings();
 
     // If AI is disabled or no API key, store raw text and extract with heuristics
-    if (!settings.aiEnabled || !settings.aiApiKey) {
+    if (!settings.aiEnabled || !settings.aiApiKey || !settings.aiApiKey.trim()) {
       const heuristic = this.extractHeuristically(rawText);
       return {
         ...heuristic,
@@ -193,7 +199,12 @@ export class JobExtractorService {
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
         const attemptPrompt = attempt === 1 ? prompt : `${prompt}\n\nPREVIOUS ATTEMPT FAILED WITH ERROR: ${lastError}. You MUST return ONLY valid JSON matching the exact schema.`;
-        const rawResponse = await this.callLLM(attemptPrompt, settings.aiProvider, settings.aiApiKey);
+        const rawResponse = await this.callLLM(
+          attemptPrompt,
+          settings.aiProvider,
+          settings.aiApiKey,
+          settings.aiModel
+        );
         const parsed = this.cleanAndParseJSON(rawResponse);
         const validated = SavedJobExtractionSchema.parse(parsed);
 
@@ -205,6 +216,13 @@ export class JobExtractorService {
       } catch (err: unknown) {
         lastError = err instanceof Error ? err.message : String(err);
         console.warn(`[JobExtractorService] Extraction attempt ${attempt} failed:`, lastError);
+        if (
+          lastError.includes('unavailable or deprecated') ||
+          lastError.includes('Unsupported AI provider') ||
+          /\((401|403|429)\)/.test(lastError)
+        ) {
+          break;
+        }
       }
     }
 
@@ -277,52 +295,89 @@ EXTRACTION RULES:
     return JSON.parse(cleaned);
   }
 
-  private static async callLLM(prompt: string, provider: 'groq' | 'gemini' | 'custom', apiKey: string): Promise<string> {
+  private static async callLLM(
+    prompt: string,
+    provider: 'groq' | 'gemini' | 'custom',
+    apiKey: string,
+    configuredModel?: string
+  ): Promise<string> {
+    const key = apiKey.trim();
     if (provider === 'groq') {
-      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model: 'llama-3.3-70b-versatile',
-          messages: [{ role: 'user', content: prompt }],
-          temperature: 0.1,
-          response_format: { type: 'json_object' },
-        }),
-      });
-
-      if (!res.ok) {
-        throw new Error(`Groq API error (${res.status}): ${res.statusText}`);
-      }
-
-      const data = await res.json();
-      return data.choices?.[0]?.message?.content || '';
-    } else {
-      // Gemini provider fallback
-      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent';
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: 'application/json',
+      const model = resolveAiModel('groq', configuredModel);
+      const res = await fetchWithTimeout(
+        'https://api.groq.com/openai/v1/chat/completions',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${key}`,
           },
-        }),
-      });
+          body: JSON.stringify({
+            model,
+            messages: [{ role: 'user', content: prompt }],
+            temperature: 0.1,
+            response_format: { type: 'json_object' },
+          }),
+        },
+        20000
+      );
 
       if (!res.ok) {
-        throw new Error(`Gemini API error (${res.status}): ${res.statusText}`);
+        let errMsg = res.statusText || `HTTP ${res.status}`;
+        try {
+          const errJson = await res.json?.();
+          errMsg = errJson?.error?.message || errJson?.message || errMsg;
+        } catch {
+          // ignore
+        }
+        if (isModelDeprecationError(res.status, errMsg)) {
+          throw new Error(buildModelDeprecationMessage('groq', model));
+        }
+        throw new Error(`Groq API error (${res.status}): ${errMsg}`);
       }
 
       const data = await res.json();
-      return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      return data?.choices?.[0]?.message?.content || '';
+    } else if (provider === 'gemini') {
+      const model = resolveAiModel('gemini', configuredModel);
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+      const res = await fetchWithTimeout(
+        url,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': key,
+          },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: 0.1,
+              responseMimeType: 'application/json',
+            },
+          }),
+        },
+        20000
+      );
+
+      if (!res.ok) {
+        let errMsg = res.statusText || `HTTP ${res.status}`;
+        try {
+          const errJson = await res.json?.();
+          errMsg = errJson?.error?.message || errJson?.message || errMsg;
+        } catch {
+          // ignore
+        }
+        if (isModelDeprecationError(res.status, errMsg)) {
+          throw new Error(buildModelDeprecationMessage('gemini', model));
+        }
+        throw new Error(`Gemini API error (${res.status}): ${errMsg}`);
+      }
+
+      const data = await res.json();
+      return data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    } else {
+      throw new Error(`Unsupported AI provider: ${provider}. Please select Groq or Google Gemini in Settings.`);
     }
   }
 }

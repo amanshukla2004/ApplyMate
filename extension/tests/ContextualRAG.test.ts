@@ -151,7 +151,8 @@ describe('Contextual RAG & Intelligent ATS Question Answering', () => {
         { label: 'No', value: 'No' },
       ]
     );
-    expect(usCitizenRes.answer).toBe('No');
+    // US citizenship/LPR is never guessed solely from mailing address
+    expect(usCitizenRes.answer).toBe('');
 
     const citizenshipRes = await aiService.generateAnswer(
       'Please list each country where you hold citizenship, including any dual-citizenship status.*',

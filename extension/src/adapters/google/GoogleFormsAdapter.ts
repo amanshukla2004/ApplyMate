@@ -198,10 +198,14 @@ export class GoogleFormsAdapter implements FormAdapter {
           };
         }
       } else if (checkboxOptions.length > 0) {
-        const targets = value
-          .split(/[,\n]+/)
-          .map((s) => s.toLowerCase().trim())
-          .filter(Boolean);
+        const fullTarget = value.toLowerCase().trim();
+        const exactFullMatch = checkboxOptions.find((opt) => getOptLabel(opt) === fullTarget);
+        const targets = exactFullMatch
+          ? [fullTarget]
+          : value
+              .split(/[,\n]+/)
+              .map((s) => s.toLowerCase().trim())
+              .filter(Boolean);
         const clickedLabels: string[] = [];
 
         for (const t of targets) {

@@ -184,8 +184,30 @@ export const Options: React.FC = () => {
     const hash = window.location.hash.replace('#', '');
     if (hash === 'saved-jobs') {
       setActiveSection('saved-jobs');
+      return;
+    }
+    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+      chrome.storage.local.get(['applymate_initial_tab'], (res) => {
+        if (!chrome.runtime?.lastError && res?.applymate_initial_tab === 'saved-jobs') {
+          setActiveSection('saved-jobs');
+          chrome.storage.local.remove(['applymate_initial_tab']);
+        }
+      });
     }
   }, []);
+
+  useEffect(() => {
+    if (typeof chrome === 'undefined' || !chrome.runtime?.onMessage) return;
+    const onMsg = (msg: any, sender: chrome.runtime.MessageSender) => {
+      if (sender.id && sender.id !== chrome.runtime.id) return;
+      if (msg?.type === 'HAPPLIED_DATA_UPDATED' && !isDirty) {
+        profileService.clearCache();
+        loadData();
+      }
+    };
+    chrome.runtime.onMessage.addListener(onMsg);
+    return () => chrome.runtime.onMessage.removeListener(onMsg);
+  }, [isDirty]);
 
   const loadData = async () => {
     try {
@@ -217,18 +239,20 @@ export const Options: React.FC = () => {
       // Load certificates from local storage
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
         chrome.storage.local.get(['applymate_certificates'], (res) => {
-          if (res.applymate_certificates) {
-            setCertificateList(res.applymate_certificates);
-          }
+          if (chrome.runtime?.lastError) return;
+          setCertificateList(Array.isArray(res?.applymate_certificates) ? res.applymate_certificates : []);
         });
       } else {
         const saved = localStorage.getItem('applymate_certificates');
         if (saved) {
           try {
-            setCertificateList(JSON.parse(saved));
+            const parsed = JSON.parse(saved);
+            setCertificateList(Array.isArray(parsed) ? parsed : []);
           } catch {
-            // ignore
+            setCertificateList([]);
           }
+        } else {
+          setCertificateList([]);
         }
       }
 
@@ -388,7 +412,9 @@ export const Options: React.FC = () => {
     setPhoneNumberOnly(val);
     if (!profile) return;
     const digitsOnly = val.replace(/\D/g, '');
-    if (val && (digitsOnly.length < 7 || digitsOnly.length > 15)) {
+    if (val && /[^0-9\s\-()+]/.test(val)) {
+      setPhoneError('Phone number can only contain digits, spaces, hyphens, or parentheses.');
+    } else if (val && (digitsOnly.length < 7 || digitsOnly.length > 15)) {
       setPhoneError('Enter a valid phone number (7-15 digits).');
     } else {
       setPhoneError('');
@@ -416,25 +442,77 @@ export const Options: React.FC = () => {
     setIsDirty(true);
   };
 
+  const isSavingAllRef = React.useRef(false);
+
+  const broadcastDataUpdate = () => {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+        chrome.runtime.sendMessage({ type: 'HAPPLIED_DATA_UPDATED' }, () => {
+          void chrome.runtime.lastError;
+        });
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   const handleSaveAll = async () => {
-    if (!profile) return;
+    if (!profile || isSavingAllRef.current) return;
     if (phoneError) {
       document.getElementById('ph')?.focus();
       return;
     }
 
-    await profileService.updateProfile({
-      personal: profile.personal,
-      address: profile.address,
-      links: profile.links,
-      preferences: profile.preferences,
-    });
+    const emailTrimmed = (profile.personal.email || '').trim();
+    if (emailTrimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed)) {
+      showToast('Please enter a valid email address.');
+      document.getElementById('em')?.focus();
+      return;
+    }
 
-    const refreshed = await profileService.getProfile();
-    setProfile(refreshed);
-    setOriginalProfile(JSON.parse(JSON.stringify(refreshed)));
-    setIsDirty(false);
-    showToast('Changes saved successfully');
+    const dobTrimmed = (profile.personal.dateOfBirth || '').trim();
+    if (dobTrimmed) {
+      const yr = new Date(dobTrimmed).getFullYear();
+      if (isNaN(yr) || yr < 1920 || yr > new Date().getFullYear()) {
+        showToast('Please enter a valid date of birth.');
+        document.getElementById('dob')?.focus();
+        return;
+      }
+    }
+
+    const urlsToCheck = [
+      profile.links?.linkedInUrl,
+      profile.links?.githubUrl,
+      profile.links?.portfolioUrl,
+      ...(profile.links?.otherLinks || []).map((l) => l.url),
+    ].filter((u): u is string => Boolean(u && u.trim()));
+
+    if (urlsToCheck.some((u) => !/^https?:\/\/\S+\.\S+/i.test(u.trim()))) {
+      showToast('All saved links must start with https:// or http://');
+      return;
+    }
+
+    isSavingAllRef.current = true;
+    try {
+      await profileService.updateProfile({
+        personal: profile.personal,
+        address: profile.address,
+        links: profile.links,
+        preferences: profile.preferences,
+      });
+
+      const refreshed = await profileService.getProfile();
+      setProfile(refreshed);
+      setOriginalProfile(JSON.parse(JSON.stringify(refreshed)));
+      setIsDirty(false);
+      broadcastDataUpdate();
+      showToast('Changes saved successfully');
+    } catch (err) {
+      console.warn('Failed to save profile:', err);
+      showToast('Failed to save changes. Please try again.');
+    } finally {
+      isSavingAllRef.current = false;
+    }
   };
 
   const handleDiscard = () => {
@@ -448,6 +526,9 @@ export const Options: React.FC = () => {
         } else {
           setPhoneNumberOnly(originalProfile.personal.phone);
         }
+      } else {
+        setPhoneCountryCode('+91');
+        setPhoneNumberOnly('');
       }
     }
     setPhoneError('');
@@ -753,23 +834,35 @@ export const Options: React.FC = () => {
               <CertificatesView
                 certificates={certificateList}
                 onSave={async (record) => {
-                  const updated = certificateList.filter((c) => c.id !== record.id).concat(record);
-                  setCertificateList(updated);
-                  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-                    chrome.storage.local.set({ applymate_certificates: updated });
-                  } else {
-                    localStorage.setItem('applymate_certificates', JSON.stringify(updated));
-                  }
+                  setCertificateList((prev) => {
+                    const updated = prev.filter((c) => c.id !== record.id).concat(record);
+                    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+                      chrome.storage.local.set({ applymate_certificates: updated });
+                    } else {
+                      try {
+                        localStorage.setItem('applymate_certificates', JSON.stringify(updated));
+                      } catch {
+                        // ignore
+                      }
+                    }
+                    return updated;
+                  });
                   showToast('Certificate saved');
                 }}
                 onDelete={async (id) => {
-                  const updated = certificateList.filter((c) => c.id !== id);
-                  setCertificateList(updated);
-                  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-                    chrome.storage.local.set({ applymate_certificates: updated });
-                  } else {
-                    localStorage.setItem('applymate_certificates', JSON.stringify(updated));
-                  }
+                  setCertificateList((prev) => {
+                    const updated = prev.filter((c) => c.id !== id);
+                    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+                      chrome.storage.local.set({ applymate_certificates: updated });
+                    } else {
+                      try {
+                        localStorage.setItem('applymate_certificates', JSON.stringify(updated));
+                      } catch {
+                        // ignore
+                      }
+                    }
+                    return updated;
+                  });
                   showToast('Certificate removed');
                 }}
               />
@@ -948,9 +1041,8 @@ export const Options: React.FC = () => {
               <SettingsView
                 settings={settings}
                 onUpdateSettings={async (updated) => {
-                  const merged = { ...settings!, ...updated };
-                  setSettings(merged);
-                  await chromeStorageClient.saveSettings(merged);
+                  setSettings((prev) => ({ ...(prev || {}), ...updated } as AppSettings));
+                  await chromeStorageClient.saveSettings(updated);
                   showToast('Settings updated');
                 }}
                 onExportBackup={async () => {
@@ -966,10 +1058,15 @@ export const Options: React.FC = () => {
                   showToast('Backup exported');
                 }}
                 onImportBackup={async (json) => {
-                  const parsed = JSON.parse(json);
-                  await storageService.importAllData(parsed);
-                  await loadData();
-                  showToast('Backup restored successfully');
+                  try {
+                    const parsed = JSON.parse(json);
+                    await storageService.importAllData(parsed);
+                    await loadData();
+                    showToast('Backup restored successfully');
+                  } catch (err) {
+                    console.warn('Backup import failed:', err);
+                    showToast(err instanceof Error ? err.message : 'Invalid backup JSON file');
+                  }
                 }}
                 onWipeData={async () => {
                   await storageService.wipeAllData();

@@ -296,7 +296,7 @@ export class FieldMatcher {
   static normalize(str: string): string {
     return (str || '')
       .toLowerCase()
-      .replace(/[^a-z0-9]/g, ' ')
+      .replace(/[^\p{L}\p{N}]/gu, ' ')
       .replace(/\blinked\s*in\b/g, 'linkedin')
       .replace(/\bface\s*book\b/g, 'facebook')
       .replace(/\bgit\s*hub\b/g, 'github')

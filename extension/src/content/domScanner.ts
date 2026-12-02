@@ -142,15 +142,24 @@ export class DOMScanner {
   }
 
   private shouldSkipElement(el: HTMLElement): boolean {
-    // Skip if explicitly hidden
-    if (el.hidden || el.style.display === 'none' || el.style.visibility === 'hidden') {
+    // Skip if disabled, read-only, or explicitly hidden
+    if (
+      (el as HTMLInputElement).disabled ||
+      (el as HTMLInputElement).readOnly ||
+      el.getAttribute('aria-disabled') === 'true' ||
+      el.getAttribute('aria-hidden') === 'true' ||
+      el.hidden ||
+      el.style.display === 'none' ||
+      el.style.visibility === 'hidden' ||
+      el.style.opacity === '0'
+    ) {
       return true;
     }
 
     if (typeof window !== 'undefined' && 'getComputedStyle' in window) {
       try {
         const style = window.getComputedStyle(el);
-        if (style.display === 'none' || style.visibility === 'hidden') {
+        if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
           return true;
         }
       } catch {

@@ -1,9 +1,16 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Switch } from '../../components/ui/Switch';
 import { Pill } from '../../components/ui/Pill';
 import { AppSettings } from '../../types/profile';
+import {
+  DEFAULT_AI_MODELS,
+  SupportedAiProvider,
+  detectProviderFromApiKey,
+  fetchAvailableModels,
+  sanitizeModelId,
+} from '../../services/ai/aiConfig';
 
 export interface SettingsViewProps {
   settings: AppSettings | null;
@@ -21,33 +28,103 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onWipeData,
 }) => {
   const [apiKeyInput, setApiKeyInput] = useState(settings?.aiApiKey || '');
-  const [provider, setProvider] = useState<'groq' | 'gemini' | 'custom'>(settings?.aiProvider || 'groq');
+  const [provider, setProvider] = useState<SupportedAiProvider>(
+    settings?.aiProvider === 'gemini' ? 'gemini' : 'groq'
+  );
+  const [modelInput, setModelInput] = useState(settings?.aiModel || '');
+  const [availableModels, setAvailableModels] = useState<string[]>([]);
+  const [loadingModels, setLoadingModels] = useState(false);
+  const [modelStatusMsg, setModelStatusMsg] = useState<string | null>(null);
+  const [detectedHint, setDetectedHint] = useState<string | null>(null);
   const [wipeConfirmStep, setWipeConfirmStep] = useState(false);
   const [deleteInputText, setDeleteInputText] = useState('');
   const [wipeSuccess, setWipeSuccess] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const isAiEnabled = settings?.aiEnabled ?? true;
+  useEffect(() => {
+    setApiKeyInput(settings?.aiApiKey || '');
+    setProvider(settings?.aiProvider === 'gemini' ? 'gemini' : 'groq');
+    setModelInput(settings?.aiModel || '');
+    setAvailableModels([]);
+    setModelStatusMsg(null);
+    setDetectedHint(null);
+  }, [settings?.aiApiKey, settings?.aiProvider, settings?.aiModel]);
+
+  const isAiEnabled = settings?.aiEnabled ?? false;
   const hasKey = Boolean(apiKeyInput.trim() || settings?.aiApiKey);
 
   const handleKeyChange = (val: string) => {
     setApiKeyInput(val);
+    setModelStatusMsg(null);
+    const detected = detectProviderFromApiKey(val);
+    if (detected && detected !== provider) {
+      setProvider(detected);
+      setModelInput('');
+      setAvailableModels([]);
+      setDetectedHint(
+        `Detected ${detected === 'groq' ? 'Groq' : 'Google Gemini'} key — switched provider automatically.`
+      );
+      onUpdateSettings({
+        aiApiKey: val,
+        aiEnabled: Boolean(val.trim()),
+        aiProvider: detected,
+        aiModel: undefined,
+      });
+      return;
+    }
+
+    setDetectedHint(null);
     onUpdateSettings({ aiApiKey: val, aiEnabled: Boolean(val.trim()) });
   };
 
-  const handleProviderChange = (val: 'groq' | 'gemini' | 'custom') => {
+  const handleProviderChange = (val: SupportedAiProvider) => {
     setProvider(val);
-    onUpdateSettings({ aiProvider: val });
+    setModelInput('');
+    setAvailableModels([]);
+    setModelStatusMsg(null);
+    setDetectedHint(null);
+    onUpdateSettings({ aiProvider: val, aiModel: undefined });
+  };
+
+  const handleModelChange = (val: string) => {
+    setModelInput(val);
+    const sanitized = sanitizeModelId(val);
+    onUpdateSettings({ aiModel: sanitized ?? undefined });
+  };
+
+  const handleLoadModels = async () => {
+    const key = (apiKeyInput || settings?.aiApiKey || '').trim();
+    setLoadingModels(true);
+    setModelStatusMsg(null);
+    const result = await fetchAvailableModels(provider, key);
+    setLoadingModels(false);
+
+    if (result.error) {
+      setModelStatusMsg(result.error);
+      return;
+    }
+
+    setAvailableModels(result.models);
+    if (result.models.length > 0) {
+      setModelStatusMsg(`Loaded ${result.models.length} active models from ${provider === 'groq' ? 'Groq' : 'Gemini'}.`);
+    } else {
+      setModelStatusMsg('No text-generation models returned for this key.');
+    }
   };
 
   const handleFileImport = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const reader = new FileReader();
     reader.onload = async (evt) => {
       const content = evt.target?.result as string;
       if (content) {
-        await onImportBackup(content);
+        try {
+          await onImportBackup(content);
+        } catch (err) {
+          console.warn('Backup import error:', err);
+        }
       }
     };
     reader.readAsText(file);
@@ -85,11 +162,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="in"
                 id="pv"
                 value={provider}
-                onChange={(e) => handleProviderChange(e.target.value as 'groq' | 'gemini' | 'custom')}
+                onChange={(e) => handleProviderChange(e.target.value as SupportedAiProvider)}
               >
-                <option value="groq">Groq (Llama 3.3)</option>
+                <option value="groq">Groq</option>
                 <option value="gemini">Google Gemini</option>
-                <option value="custom">Custom Endpoint</option>
               </select>
             </div>
             <div>
@@ -102,9 +178,42 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 value={apiKeyInput}
                 onChange={(e) => handleKeyChange(e.target.value)}
               />
-              <p className="hint">Stored only in your local Chrome browser storage.</p>
+              <p className="hint">
+                {detectedHint || 'Stored only in your local Chrome browser storage.'}
+              </p>
             </div>
           </form>
+
+          <div style={{ marginTop: '12px' }}>
+            <label className="f" htmlFor="am">Model (optional)</label>
+            <div className="row" style={{ gap: '8px', alignItems: 'center' }}>
+              <input
+                className="in"
+                id="am"
+                list="ai-model-options"
+                placeholder={`Default: ${DEFAULT_AI_MODELS[provider]}`}
+                value={modelInput}
+                onChange={(e) => handleModelChange(e.target.value)}
+                style={{ flex: 1 }}
+              />
+              <datalist id="ai-model-options">
+                {Array.from(new Set([DEFAULT_AI_MODELS[provider], ...availableModels])).map((m) => (
+                  <option key={m} value={m} />
+                ))}
+              </datalist>
+              <Button
+                type="button"
+                variant="soft"
+                onClick={handleLoadModels}
+                disabled={loadingModels || !hasKey}
+              >
+                {loadingModels ? 'Loading...' : 'Load models'}
+              </Button>
+            </div>
+            <p className="hint">
+              {modelStatusMsg || `Leave blank to use ${DEFAULT_AI_MODELS[provider]}, or load active models from your key.`}
+            </p>
+          </div>
 
           <div style={{ marginTop: '12px' }}>
             <Pill variant={hasKey ? 'm' : 'r'}>
@@ -140,7 +249,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <Card>
           <h2 style={{ fontSize: '22px' }}>Appearance</h2>
           <p className="hint" style={{ margin: '4px 0 14px' }}>
-            Use the Light / Dark theme button and Calm mode toggle in the top header.
+            Use the Light / Dark theme toggle in the bottom-left sidebar.
           </p>
         </Card>
 

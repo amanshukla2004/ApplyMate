@@ -49,7 +49,11 @@ export class StorageService {
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
       certificates = await new Promise<CertificateRecord[]>((resolve) => {
         chrome.storage.local.get(['applymate_certificates'], (res) => {
-          resolve(res.applymate_certificates || []);
+          if (chrome.runtime?.lastError || !res) {
+            resolve([]);
+            return;
+          }
+          resolve(Array.isArray(res.applymate_certificates) ? res.applymate_certificates : []);
         });
       });
     } else {
@@ -113,69 +117,99 @@ export class StorageService {
     return clean as T;
   }
 
+  private ensureRecordList<T extends { id: string }>(arr: unknown, prefix: string): T[] {
+    if (!Array.isArray(arr)) return [];
+    const result: T[] = [];
+    arr.forEach((item, idx) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return;
+      const obj = { ...(item as Record<string, unknown>) };
+      if (typeof obj.id !== 'string' || !obj.id.trim()) {
+        obj.id = `${prefix}-${Date.now()}-${idx}`;
+      }
+      result.push(obj as unknown as T);
+    });
+    return result;
+  }
+
   async importAllData(data: Partial<ExportData>): Promise<boolean> {
-    if (!data || typeof data !== 'object') {
-      throw new Error('Invalid import data format');
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      throw new Error('Invalid import data format: expected a JSON backup object.');
     }
     const safeData = this.sanitizePayload(data);
 
-    if (safeData.profile) {
-      await indexedDBClient.put(STORES.PROFILES, safeData.profile);
+    // Pre-validate and normalize all sections before writing to storage
+    const normalizedProfile =
+      safeData.profile && typeof safeData.profile === 'object' && !Array.isArray(safeData.profile)
+        ? { ...safeData.profile, id: 'default-profile' }
+        : null;
+    const normalizedEdu = this.ensureRecordList<EducationRecord>(safeData.education, 'edu-imp');
+    const normalizedExp = this.ensureRecordList<ExperienceRecord>(safeData.experience, 'exp-imp');
+    const normalizedSkills = this.ensureRecordList<SkillItem>(safeData.skills, 'skill-imp');
+    const normalizedCerts = this.ensureRecordList<CertificateRecord>(safeData.certificates, 'cert-imp');
+    const normalizedResumes = this.ensureRecordList<ResumeRecord>(safeData.resumes, 'res-imp');
+    const normalizedProjects = this.ensureRecordList<ProjectRecord>(safeData.projects, 'proj-imp').filter((p) => {
+      if (!p.name || typeof p.name !== 'string') return false;
+      const startsWithAction = /^(achieved|built|coordinated|created|collaborated|designed|developed|implemented|engineered|integrated|spearheaded|automated|delivered|pessimistic|administrative)\b/i.test(p.name);
+      return !(p.id.startsWith('proj-parsed-') && startsWithAction && p.name.length > 30);
+    });
+    const normalizedAnswers = this.ensureRecordList<SavedAnswer>(safeData.answers, 'ans-imp');
+    const normalizedApps = this.ensureRecordList<ApplicationRecord>(safeData.applications, 'app-imp');
+    const normalizedSavedJobs = this.ensureRecordList<SavedJobRecord>(safeData.savedJobs, 'job-imp');
+    const normalizedSettings =
+      safeData.settings && typeof safeData.settings === 'object' && !Array.isArray(safeData.settings)
+        ? safeData.settings
+        : null;
+
+    if (normalizedProfile) {
+      await indexedDBClient.put(STORES.PROFILES, normalizedProfile);
     }
-    if (safeData.education && Array.isArray(safeData.education)) {
-      for (const item of safeData.education) {
-        await indexedDBClient.put(STORES.EDUCATION, item);
-      }
+    for (const item of normalizedEdu) {
+      await indexedDBClient.put(STORES.EDUCATION, item);
     }
-    if (safeData.experience && Array.isArray(safeData.experience)) {
-      for (const item of safeData.experience) {
-        await indexedDBClient.put(STORES.EXPERIENCE, item);
-      }
+    for (const item of normalizedExp) {
+      await indexedDBClient.put(STORES.EXPERIENCE, item);
     }
-    if (safeData.skills && Array.isArray(safeData.skills)) {
-      for (const item of safeData.skills) {
-        await indexedDBClient.put(STORES.SKILLS, item);
-      }
+    for (const item of normalizedSkills) {
+      await indexedDBClient.put(STORES.SKILLS, item);
     }
     if (safeData.certificates && Array.isArray(safeData.certificates)) {
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-        await new Promise<void>((resolve) => {
-          chrome.storage.local.set({ applymate_certificates: safeData.certificates }, () => resolve());
+        await new Promise<void>((resolve, reject) => {
+          chrome.storage.local.set({ applymate_certificates: normalizedCerts }, () => {
+            if (chrome.runtime?.lastError) {
+              reject(new Error(chrome.runtime.lastError.message));
+              return;
+            }
+            resolve();
+          });
         });
       } else {
-        localStorage.setItem('applymate_certificates', JSON.stringify(safeData.certificates));
+        try {
+          localStorage.setItem('applymate_certificates', JSON.stringify(normalizedCerts));
+        } catch {
+          // Ignore storage fallback error
+        }
       }
     }
-    if (safeData.projects && Array.isArray(safeData.projects)) {
-      // Filter out stale broken project fragments (sentence fragments starting with action verbs)
-      const cleanProjects = safeData.projects.filter((p) => {
-        if (!p.name) return false;
-        const startsWithAction = /^(achieved|built|coordinated|created|collaborated|designed|developed|implemented|engineered|integrated|spearheaded|automated|delivered|pessimistic|administrative)\b/i.test(p.name);
-        return !(p.id.startsWith('proj-parsed-') && startsWithAction && p.name.length > 30);
-      });
-      for (const item of cleanProjects) {
-        await indexedDBClient.put(STORES.PROJECTS, item);
-      }
+    for (const item of normalizedResumes) {
+      await indexedDBClient.put(STORES.RESUMES, item);
     }
-    if (safeData.answers && Array.isArray(safeData.answers)) {
-      for (const item of safeData.answers) {
-        await indexedDBClient.put(STORES.ANSWERS, item);
-      }
+    for (const item of normalizedProjects) {
+      await indexedDBClient.put(STORES.PROJECTS, item);
     }
-    if (safeData.applications && Array.isArray(safeData.applications)) {
-      for (const item of safeData.applications) {
-        await indexedDBClient.put(STORES.APPLICATIONS, item);
-      }
+    for (const item of normalizedAnswers) {
+      await indexedDBClient.put(STORES.ANSWERS, item);
     }
-    if (safeData.savedJobs && Array.isArray(safeData.savedJobs)) {
-      for (const item of safeData.savedJobs) {
-        await indexedDBClient.put(STORES.SAVED_JOBS, item);
-      }
+    for (const item of normalizedApps) {
+      await indexedDBClient.put(STORES.APPLICATIONS, item);
+    }
+    for (const item of normalizedSavedJobs) {
+      await indexedDBClient.put(STORES.SAVED_JOBS, item);
     }
     // Backward compatibility: If backup has applications with status === 'Saved', populate savedJobs store as well
-    if (safeData.applications && Array.isArray(safeData.applications)) {
+    if (normalizedApps.length > 0) {
       const existingSavedJobs = await indexedDBClient.getAll<SavedJobRecord>(STORES.SAVED_JOBS);
-      for (const app of safeData.applications) {
+      for (const app of normalizedApps) {
         if (app.status === 'Saved') {
           const alreadyExists = existingSavedJobs.some(
             (sj) => sj.id === app.id || (sj.company === app.companyName && sj.jobTitle === app.jobTitle)
@@ -184,7 +218,7 @@ export class StorageService {
             const now = app.applicationDate || app.createdAt || new Date().toISOString();
             const sjRecord: SavedJobRecord = {
               id: app.id || `job_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-              rawText: `${app.jobTitle} at ${app.companyName}\n${app.jobUrl || ''}`,
+              rawText: `${app.jobTitle || 'Job Opening'} at ${app.companyName || 'Target Company'}\n${app.jobUrl || ''}`,
               jobTitle: app.jobTitle || 'Job Opening',
               company: app.companyName || 'Target Company',
               type: 'form',
@@ -207,8 +241,8 @@ export class StorageService {
         }
       }
     }
-    if (safeData.settings) {
-      await chromeStorageClient.saveSettings(safeData.settings);
+    if (normalizedSettings) {
+      await chromeStorageClient.saveSettings(normalizedSettings);
     }
     profileService.clearCache();
     return true;
@@ -219,9 +253,15 @@ export class StorageService {
     await chromeStorageClient.clearSettings();
     profileService.clearCache();
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-      chrome.storage.local.remove(['applymate_certificates']);
+      await new Promise<void>((resolve) => {
+        chrome.storage.local.remove(['applymate_certificates'], () => resolve());
+      });
     } else {
-      localStorage.removeItem('applymate_certificates');
+      try {
+        localStorage.removeItem('applymate_certificates');
+      } catch {
+        // Ignore fallback error
+      }
     }
   }
 }

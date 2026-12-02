@@ -26,16 +26,37 @@ export class PDFParserService {
       bytes = new Uint8Array(fileOrBuffer as any);
     }
 
+    if (bytes.byteLength === 0) {
+      throw new Error('The selected file is empty (0 bytes). Please upload a valid PDF resume.');
+    }
+
     if (bytes.byteLength > 15 * 1024 * 1024) {
       throw new Error('File size exceeds 15 MB limit. Please upload a standard resume document.');
+    }
+
+    // Reject known binary non-PDF formats (ZIP/DOCX, OLE/DOC, PNG, JPEG, GIF)
+    const isZipOrDocx = bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
+    const isOleDoc = bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
+    const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+    const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const isGif = bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46;
+    if (isZipOrDocx || isOleDoc || isPng || isJpeg || isGif) {
+      throw new Error('Unsupported file format. Please upload a text-based PDF (.pdf) resume (Word and image files are not supported).');
     }
 
     const binaryString = this.uint8ArrayToString(bytes);
 
     // Verify PDF header
     if (!binaryString.includes('%PDF-')) {
+      if (typeof (fileOrBuffer as File)?.name === 'string' && !/\.pdf$/i.test((fileOrBuffer as File).name)) {
+        throw new Error('Unsupported file format. Please upload a text-based PDF (.pdf) resume.');
+      }
       const textDecoder = new TextDecoder('utf-8', { fatal: false });
       return textDecoder.decode(bytes);
+    }
+
+    if (/\/Encrypt\b/.test(binaryString)) {
+      throw new Error('This PDF is password-protected or encrypted. Please upload an unencrypted PDF.');
     }
 
     // 1. Extract embedded /URI hyperlinks from PDF annotations (e.g. LinkedIn, GitHub, Portfolio URLs)
@@ -282,17 +303,21 @@ export class PDFParserService {
 
     // Regex matching:
     // 1. TJ arrays: \[([\s\S]*?)\]\s*TJ
-    // 2. Tj / ' / " operators: (\((?:\\\(|\\\)|[^()])*\)|<[0-9a-fA-F]+>)\s*(Tj|'|")
+    // 2. Tj / ' / " operators (supporting 1-level nested balanced parentheses):
     // 3. Newline: T\*
     // 4. Move text position: ([-0-9.]+)\s+([-0-9.]+)\s+(T[dD])
-    const operatorRegex = /\[([\s\S]*?)\]\s*TJ|(\((?:\\\(|\\\)|[^()])*\)|<[0-9a-fA-F]+>)\s*(Tj|'|")|T\*|([-0-9.]+)\s+([-0-9.]+)\s+(T[dD])/g;
+    const litStr = '\\((?:\\\\.|[^()]|\\((?:\\\\.|[^()])*\\))*\\)';
+    const operatorRegex = new RegExp(
+      `\\[([\\s\\S]*?)\\]\\s*TJ|(${litStr}|<[0-9a-fA-F]+>)\\s*(Tj|'|")|T\\*|([-0-9.]+)\\s+([-0-9.]+)\\s+(T[dD])`,
+      'g'
+    );
     let match: RegExpExecArray | null;
 
     while ((match = operatorRegex.exec(block)) !== null) {
       if (match[1] !== undefined) {
         // TJ Array: [ (str) -250 (str2) ]
         const arrayContent = match[1];
-        const tokenRegex = /\((?:\\\(|\\\)|[^()])*\)|<[0-9a-fA-F]+>|[-0-9.]+/g;
+        const tokenRegex = new RegExp(`${litStr}|<[0-9a-fA-F]+>|[-0-9.]+`, 'g');
         let tokenMatch: RegExpExecArray | null;
         let lastWasSpace = false;
 
@@ -344,9 +369,17 @@ export class PDFParserService {
   private static decodePdfString(raw: string): string {
     if (!raw) return '';
 
-    // Hex string: <48656c6c6f>
+    // Hex string: <48656c6c6f> or UTF-16BE <FEFF...>
     if (raw.startsWith('<') && raw.endsWith('>')) {
-      const hex = raw.slice(1, -1).trim();
+      const hex = raw.slice(1, -1).replace(/\s+/g, '');
+      if (/^feff/i.test(hex) && hex.length >= 8) {
+        let res = '';
+        for (let i = 4; i + 3 < hex.length; i += 4) {
+          const code = parseInt(hex.slice(i, i + 4), 16);
+          if (!isNaN(code) && code > 0) res += String.fromCharCode(code);
+        }
+        return res;
+      }
       let res = '';
       for (let i = 0; i < hex.length; i += 2) {
         const code = parseInt(hex.substr(i, 2), 16);

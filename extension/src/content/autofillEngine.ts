@@ -27,6 +27,19 @@ export class AutofillEngine {
       const tagName = el.tagName.toUpperCase();
       const type = (el.getAttribute('type') || '').toLowerCase();
 
+      if (
+        (el as HTMLInputElement).disabled ||
+        (el as HTMLInputElement).readOnly ||
+        el.getAttribute('aria-disabled') === 'true'
+      ) {
+        return {
+          fieldId,
+          success: false,
+          message: 'Field is disabled or read-only',
+          errorCode: 'FIELD_READONLY',
+        };
+      }
+
       if (tagName === 'SELECT') {
         this.fillSelect(el as HTMLSelectElement, value);
       } else if (type === 'checkbox') {
@@ -41,9 +54,16 @@ export class AutofillEngine {
           message: 'Resume upload requires user interaction via file selector',
           errorCode: 'FILE_INPUT_SECURITY_RESTRICTION',
         };
-      } else {
+      } else if (tagName === 'INPUT' || tagName === 'TEXTAREA') {
         // Standard text, email, tel, url, number, textarea
         this.fillTextInput(el as HTMLInputElement | HTMLTextAreaElement, value);
+      } else {
+        return {
+          fieldId,
+          success: false,
+          message: `Cannot set text value on <${tagName.toLowerCase()}> element`,
+          errorCode: 'UNSUPPORTED_ELEMENT_TYPE',
+        };
       }
 
       this.highlightElement(el);

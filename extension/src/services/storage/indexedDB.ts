@@ -92,6 +92,8 @@ class IndexedDBClient {
 
       request.onblocked = () => {
         console.warn('[IndexedDB] Database upgrade blocked by another open tab/connection.');
+        this.dbPromise = null;
+        reject(new Error('Database upgrade blocked by another open tab. Please close other extension tabs and retry.'));
       };
 
       request.onsuccess = () => {
@@ -124,6 +126,8 @@ class IndexedDBClient {
 
       request.onsuccess = () => resolve(request.result as T[]);
       request.onerror = () => reject(request.error);
+      transaction.onabort = () => reject(transaction.error || new Error('IndexedDB read transaction aborted'));
+      transaction.onerror = () => reject(transaction.error || new Error('IndexedDB read transaction failed'));
     });
   }
 
@@ -136,6 +140,8 @@ class IndexedDBClient {
 
       request.onsuccess = () => resolve(request.result ? (request.result as T) : null);
       request.onerror = () => reject(request.error);
+      transaction.onabort = () => reject(transaction.error || new Error('IndexedDB read transaction aborted'));
+      transaction.onerror = () => reject(transaction.error || new Error('IndexedDB read transaction failed'));
     });
   }
 
@@ -146,8 +152,10 @@ class IndexedDBClient {
       const store = transaction.objectStore(storeName);
       const request = store.put(item);
 
-      request.onsuccess = () => resolve(item);
+      transaction.oncomplete = () => resolve(item);
       request.onerror = () => reject(request.error);
+      transaction.onabort = () => reject(transaction.error || new Error('IndexedDB write transaction aborted'));
+      transaction.onerror = () => reject(transaction.error || new Error('IndexedDB write transaction failed'));
     });
   }
 
@@ -158,8 +166,10 @@ class IndexedDBClient {
       const store = transaction.objectStore(storeName);
       const request = store.delete(id);
 
-      request.onsuccess = () => resolve(true);
+      transaction.oncomplete = () => resolve(true);
       request.onerror = () => reject(request.error);
+      transaction.onabort = () => reject(transaction.error || new Error('IndexedDB delete transaction aborted'));
+      transaction.onerror = () => reject(transaction.error || new Error('IndexedDB delete transaction failed'));
     });
   }
 
@@ -170,15 +180,25 @@ class IndexedDBClient {
       const store = transaction.objectStore(storeName);
       const request = store.clear();
 
-      request.onsuccess = () => resolve();
+      transaction.oncomplete = () => resolve();
       request.onerror = () => reject(request.error);
+      transaction.onabort = () => reject(transaction.error || new Error('IndexedDB clear transaction aborted'));
+      transaction.onerror = () => reject(transaction.error || new Error('IndexedDB clear transaction failed'));
     });
   }
 
   async clearAllStores(): Promise<void> {
-    for (const store of Object.values(STORES)) {
-      await this.clear(store);
-    }
+    const db = await this.getDB();
+    const storeNames = Object.values(STORES);
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(storeNames, 'readwrite');
+      for (const storeName of storeNames) {
+        transaction.objectStore(storeName).clear();
+      }
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error || new Error('IndexedDB clearAllStores aborted'));
+      transaction.onerror = () => reject(transaction.error || new Error('IndexedDB clearAllStores failed'));
+    });
   }
 }
 

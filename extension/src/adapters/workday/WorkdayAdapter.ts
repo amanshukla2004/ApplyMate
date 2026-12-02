@@ -338,9 +338,14 @@ export class WorkdayAdapter implements FormAdapter {
           );
           if (searchInput) {
             searchInput.focus();
-            searchInput.value = value;
-            searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-            searchInput.dispatchEvent(new Event('change', { bubbles: true }));
+            const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+            if (descriptor?.set) {
+              descriptor.set.call(searchInput, value);
+            } else {
+              searchInput.value = value;
+            }
+            searchInput.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+            searchInput.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
             searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
             await new Promise((r) => setTimeout(r, 300));
             options = Array.from(

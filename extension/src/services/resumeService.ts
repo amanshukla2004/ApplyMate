@@ -16,6 +16,16 @@ export class ResumeService {
   }
 
   async saveResume(file: File, name: string, roleCategory: string = 'General'): Promise<ResumeRecord> {
+    if (!file || file.size === 0) {
+      throw new Error('Cannot save an empty (0-byte) resume file.');
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      throw new Error('File size exceeds 15 MB limit.');
+    }
+    if (file.type && file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) {
+      throw new Error('Only PDF (.pdf) resume files are supported.');
+    }
+
     const existing = await this.getResumes();
     const isFirst = existing.length === 0;
 

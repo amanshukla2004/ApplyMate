@@ -249,15 +249,15 @@ export class ResumeParserService {
       // Split by common title separators: |, •, -, tab
       const tokens = rawLine.split(/[|•\t]/);
       for (const token of tokens) {
-        const candidate = token.trim().replace(/^[^a-zA-Z]+/, '').replace(/[^a-zA-Z]+$/, '');
+        const candidate = token.trim().replace(/^[^\p{L}]+/u, '').replace(/[^\p{L}]+$/u, '');
         if (!candidate || candidate.length < 3 || candidate.length > 35) continue;
         if (candidate.includes('@') || candidate.includes('http') || /\d/.test(candidate)) continue;
         if (/^(summary|education|experience|projects|skills|contact|profile)/i.test(candidate)) continue;
         if (/developer|engineer|designer|manager|architect|consultant|analyst|student/i.test(candidate)) continue;
 
         const words = candidate.split(/\s+/);
-        // Standard name: 2 to 4 capitalized words (e.g. "Alex Morgan")
-        if (words.length >= 2 && words.length <= 4 && words.every((w) => /^[A-Z][a-zA-Z.'-]*$/.test(w))) {
+        // Standard name: 2 to 4 capitalized words (supports accented/Unicode letters)
+        if (words.length >= 2 && words.length <= 4 && words.every((w) => /^\p{Lu}[\p{L}.'-]*$/u.test(w))) {
           fullName = words.join(' ');
           break;
         }
@@ -352,7 +352,7 @@ export class ResumeParserService {
     }
 
     if (!address.country) {
-      if (/\b(india|in)\b/i.test(text)) address.country = 'India';
+      if (/\bindia\b/i.test(text)) address.country = 'India';
       else if (/\b(united states|usa)\b/i.test(text)) address.country = 'United States';
       else if (/\b(canada)\b/i.test(text)) address.country = 'Canada';
       else if (/\b(united kingdom|uk)\b/i.test(text)) address.country = 'United Kingdom';
@@ -989,7 +989,8 @@ export class ResumeParserService {
 
     for (const item of skillsMap) {
       const isPresent = item.aliases.some((alias) => {
-        const regex = new RegExp(`\\b${alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+        const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const regex = new RegExp(`(?:^|[^a-z0-9+#.])${escaped}(?:$|[^a-z0-9+#.])`, 'i');
         return regex.test(textLower);
       });
 
