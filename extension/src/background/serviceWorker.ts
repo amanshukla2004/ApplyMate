@@ -26,9 +26,7 @@ MessageRouter.init();
   }
 })();
 
-chrome.runtime.onInstalled.addListener(async (details) => {
-  console.log('[happlied] Extension installed/updated:', details.reason);
-
+chrome.runtime.onInstalled.addListener(async () => {
   // Set side panel to open on action click if supported
   if (chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
     chrome.sidePanel
@@ -91,5 +89,3 @@ if (chrome.commands && chrome.commands.onCommand) {
     }
   });
 }
-
-console.log('[happlied] Service worker started.');

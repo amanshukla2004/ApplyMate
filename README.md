@@ -1,158 +1,164 @@
-# HapplyMate – AI Career Profile Manager & Application Copilot
+# happlied
 
-[![Manifest V3](https://img.shields.io/badge/Chrome%20Extension-Manifest%20V3-4285F4?logo=google-chrome&logoColor=white)](https://developer.chrome.com/docs/extensions/mv3/intro/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-blue?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![React](https://img.shields.io/badge/React-18.3-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![Vite](https://img.shields.io/badge/Vite-6.0-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/)
-[![Vitest](https://img.shields.io/badge/Tests-73%20Passing-success?logo=vitest&logoColor=white)](https://vitest.dev/)
-[![Design System](https://img.shields.io/badge/Design%20System-Glassmorphism%20%26%20Tokens-8B74F0)](https://github.com/amanshukla2004/HapplyMate)
-[![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%26%20Zero--Telemetry-emerald)](https://localfirstweb.dev/)
+**A privacy-first, local-first AI job application assistant and career copilot for Chrome (Manifest V3).**
 
-> **HapplyMate** is an intelligent, local-first Chrome extension engineered to streamline technical job applications. It eliminates repetitive manual data entry across modern ATS platforms (Greenhouse, Lever, Workday, Ashby, LinkedIn Easy Apply, and Google Forms) while enforcing strict user agency, zero telemetry, and a premium glassmorphic user experience.
+[![Tests](https://img.shields.io/badge/tests-143%20passed-brightgreen)](#run-locally)
+[![Manifest](https://img.shields.io/badge/Chrome-Manifest%20V3-blue)](#install-from-chrome-web-store)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
----
-
-## 📑 Table of Contents
-
-- [Architectural Principles](#-architectural-principles)
-- [System Architecture](#-system-architecture)
-- [Key Features](#-key-features)
-- [Design System & UI Architecture](#-design-system--ui-architecture)
-- [Screen-by-Screen Feature Tour](#-screen-by-screen-feature-tour)
-- [DOM Engine & Matching Pipeline](#-dom-engine--matching-pipeline)
-- [Portal Adapters](#-portal-adapters)
-- [Storage Architecture](#-storage-architecture)
-- [AI Copilot Engine](#-ai-copilot-engine)
-- [Manual QA & Testing Workflows](#-manual-qa--testing-workflows)
-- [Getting Started & Installation](#-getting-started--installation)
-- [Test Suite & Quality Verification](#-test-suite--quality-verification)
-- [Directory Structure](#-directory-structure)
-- [Brand & Identity Roadmap (#TODO)](#-brand--identity-roadmap-todo)
-- [Security & Privacy Guarantees](#-security--privacy-guarantees)
+<!-- Demo GIF Placeholder -->
+> **Demo GIF:** `![happlied demo](./docs/assets/demo.gif)` *(Add a 15–30s screen recording of 1-click autofill + Side Panel AI drafting)*
 
 ---
 
-## 🏛️ Architectural Principles
+## Screenshots
 
-HapplyMate was designed from first principles following senior engineering best practices:
+| Extension Popup & Quick Save | Side Panel Scan & AI Draft | Full-Page Profile & Saved Jobs |
+| :---: | :---: | :---: |
+| `![Popup](./docs/assets/screenshot-popup.png)` | `![Side Panel](./docs/assets/screenshot-sidepanel.png)` | `![Dashboard](./docs/assets/screenshot-dashboard.png)` |
 
-1. **Local-First & Zero-Telemetry**: All personal data, application records, projects, and binary resume PDFs reside exclusively inside the browser's sandboxed storage (**IndexedDB** and `chrome.storage.local`). No external databases, tracking pixels, or remote user accounts are required.
-2. **Deterministic-First Matching**: Uses weighted multi-attribute heuristics (HTML attributes, autocomplete tokens, parent question headings, multi-ID ARIA relationships) rather than relying on non-deterministic LLMs for basic field detection.
-3. **Human-in-the-Loop (Zero Auto-Submits)**: HapplyMate **never** automatically clicks "Submit" on any job application. The candidate retains full authority to review, modify, and confirm all entered data.
-4. **Framework-Agnostic Reactive Mutation**: Employs native JavaScript prototype setters (`HTMLInputElement.prototype` descriptors) paired with synthetic `InputEvent`, `change`, `keydown`, `keyup`, and `blur` events to ensure reactive frameworks (React, Angular, Polymer, Closure) update internal state reliably.
-5. **Zero-Syntax-Error Content Script Model**: Employs a dedicated dual-stage Vite bundling pipeline that packages `content.js` into a 100% self-contained Immediately Invoked Function Expression (IIFE), completely eliminating Chrome MV3 dynamic `import` syntax crashes.
-6. **Shadow DOM Isolation**: In-page floating widgets and feedback toasts are encapsulated inside an isolated `ShadowRoot`, guaranteeing complete style containment so host site CSS never leaks in or out.
-7. **Offline-First Typography & CSP Compliance**: All typography (`Bricolage Grotesque` and `DM Sans`) is bundled locally as `.woff2` font files within the extension package. No remote CDN calls are made, guaranteeing strict extension Content Security Policy (CSP) compliance and full offline availability.
+*(Recommended Chrome Web Store screenshot size: `1280x800`)*
 
 ---
 
-## 🚀 Key Features
+## The Problem It Solves
 
-* **3-Step Rapid Onboarding Wizard**: Zero-friction setup guide right inside the side panel — drop a PDF resume, verify extracted details, and practice with the `Alt + A` interactive sandbox in under 60 seconds.
-* **Zero-Cloud PDF Resume Onboarding**: Drag & drop any PDF resume in the Resume Vault; client-side decompression extracts contact info, education, work experience, and categorized skills with 1-click profile population.
-* **1-Click Keyboard Shortcut (`Alt+A`)**: Instantly autofills the active job form on any supported site without opening the side panel.
-* **Ultra-Fast Matching Engine**: Pre-normalized canonical alias caches achieve 83.4% faster DOM matching (6.03x speedup) with < 0.1ms cached profile reads and WeakMap token caches.
-* **Workday Multi-Page Form Wizard Automator**: Detects page changes across multi-step Workday portals (`pushState`, `popstate`, `hashchange`), re-scanning and highlighting next-step fields automatically.
-* **Ashby ATS Portal Adapter**: First-class support for `jobs.ashbyhq.com` and Ashby embedded applications with synthetic React event dispatch.
-* **Smart Job Description ATS Match & Skill Gap**: 1-click scan of the active job post, calculating keyword match score %, highlighting matched and missing skills, with a 1-click **"+ Add to Profile"** skill sync.
-* **Grounded AI Cover Letter Generator**: Generates concise 3-paragraph cover letters tailored to the target company, role, candidate projects, and desired tone (Confident, Technical, Enthusiastic) with 1-click clipboard copy.
-* **5-Stage Kanban CRM Pipeline**: Track job status across Saved, Applied, Interview, Offer, Rejected with platform badges (Workday, Greenhouse, Lever, Ashby, LinkedIn, Indeed), search filtering, manual logging dialog, and RFC 4180 CSV export.
+Job seekers waste hours re-typing identical personal, education, work experience, and project details across incompatible ATS portals (Workday, Greenhouse, Lever, Ashby, Zoho Recruit, Oracle Cloud HCM, LinkedIn Easy Apply, and Google Forms). Worse, existing autofill tools either misclassify fields (like putting 10th-grade marks into college CGPA) or send your private resume data to third-party servers.
+
+**happlied** solves this by combining **deterministic DOM/ATS adapters**, **client-side PDF resume parsing**, and **5-stage Contextual RAG**—keeping 100% of your profile, resumes, and application history inside your browser's local IndexedDB sandbox.
 
 ---
 
-## 📐 System Architecture
+## Key Features
 
-### High-Level Component & Communication Flow
+* **1-Click & Shortcut Autofill (`Alt + A`):** Shadow DOM floating pill and keyboard shortcut for instant form filling across multi-page wizards without breaking host page styles.
+* **9 Platform-Aware Adapters:** Specialized adapters for **Google Forms**, **Workday**, **Greenhouse**, **Lever**, **Ashby**, **Zoho Recruit**, **Oracle Cloud HCM**, **LinkedIn Easy Apply**, plus a **Generic Web Form** fallback.
+* **85+ Canonical Fields with Negative Guards:** Accurately distinguishes `10th`/`12th` marks from college `CGPA`, `PREFIX` (`Mr.`/`Ms.`) from `JOB_TITLE`, `RESUME_URL` from file uploads, `Project 1` vs. `Project 2` URLs/tech stacks, and exact country/state ISO 3166-2 subdivisions.
+* **5-Stage Client-Side Contextual RAG (`AIService`):**
+  1. Deterministic profile, screener, compliance, technical MCQ, and multi-select skill checkbox resolution.
+  2. Answer Bank token-similarity retrieval (`Jaccard + Overlap`).
+  3. Grounded prompt generation with optional BYOK **Groq (`llama-3.3-70b-versatile`)** or **Google Gemini (`gemini-1.5-flash`)**.
+  4. On-device **Chrome Built-in AI (Gemini Nano)** fallback.
+  5. Offline **STAR-framework local synthesizer** grounded in your actual projects and experience.
+* **Zero-Cloud PDF Resume Parser:** Extracts personal info, coding profiles (LeetCode, Codeforces, CodeChef, GFG, HackerRank), tiered education (`10th`, `12th`, `ug`, `pg`), experience, projects (with GitHub/live URLs), and categorized skills directly in the browser.
+* **Saved Jobs & Application Pipeline:** Save jobs from any tab or pasted text, deduplicate automatically, track statuses (`Saved` → `Applied` → `Interview` → `Offer`), and export/import sanitized JSON backups.
+
+---
+
+## Tech Stack
+
+* **Frontend:** React 18, TypeScript, Tailwind CSS, Lucide Icons
+* **Extension Platform:** Chrome Extensions Manifest V3 (Service Worker, Side Panel API, Action Popup, Options Page, Shadow DOM Content Script)
+* **Local Storage:** IndexedDB (`JobMateDB` v2 — 9 object stores) + `chrome.storage.local`
+* **Validation & Build:** Zod v4, Vite 6 (`vite.config.ts` + `vite.content.config.ts`)
+* **Testing:** Vitest, jsdom, `@testing-library/react`, `fake-indexeddb`
+
+---
+
+## Architecture Overview
 
 ```mermaid
-graph TD
-    subgraph Browser ["Host Browser Environment (Google Chrome)"]
-        WebPage["Job Application Webpage\n(Google Forms, Greenhouse, Lever, Workday, Ashby)"]
-        ShadowOverlay["Shadow DOM Overlay (#happlymate-shadow-host)\n(⚡ HapplyMate Autofill Pill & Toast)"]
-        ContentScript["Content Script (content.js - IIFE)\n(DOMScanner, AutofillEngine, LabelExtractor)"]
-        
-        WebPage <-->|Inspect & Mutate| ContentScript
-        ContentScript -->|Mount Isolated UI| ShadowOverlay
+flowchart LR
+    subgraph Browser["Chrome Browser (100% Client-Side)"]
+        POP["Popup / Side Panel / Options"] <-->|chrome.runtime| SW["Service Worker<br/>(messageRouter.ts)"]
+        SW <-->|chrome.tabs| CS["Content Script<br/>(Shadow DOM + Alt+A)"]
+        CS --> AR["AdapterRegistry<br/>(8 ATS + Generic)"]
+        AR --> FM["DOMScanner + FieldMatcher<br/>+ AutofillEngine"]
+        POP --> AI["AIService<br/>(5-Stage Contextual RAG)"]
+        POP --> RP["ResumeParserService<br/>(Zero-Cloud PDF)"]
+        AI --> IDB[("IndexedDB<br/>(JobMateDB)")]
+        SW --> IDB
     end
-
-    subgraph ExtensionContext ["Extension Sandboxed Context"]
-        ServiceWorker["Background Service Worker (background.js)\n(Lifecycle, Shortcuts Alt+A, MessageRouter)"]
-        SidePanel["Side Panel (SidePanel.tsx)\n(Fields, Profiles, ATS Match, Cover Letter, Q&A)"]
-        OptionsPage["Options Dashboard (Options.tsx)\n(Profile, Resume Vault, Job CRM, Settings)"]
-        Popup["Action Popup (Popup.tsx)\n(Readiness Ring, Active Page Status)"]
-        
-        IndexedDBStorage[("IndexedDB: HapplyMateDB\n(Profiles, Resumes, Projects, CRM)")]
-        ChromeStorage[("chrome.storage.local\n(Active Settings & Flags)")]
-    end
-
-    ContentScript <-->|chrome.runtime Messages| ServiceWorker
-    SidePanel <-->|chrome.runtime Messages| ServiceWorker
-    Popup <-->|chrome.runtime Messages| ServiceWorker
-    OptionsPage <-->|Direct Service Access| IndexedDBStorage
-    ServiceWorker <-->|Direct Service Access| IndexedDBStorage
-    SidePanel <-->|Direct Service Access| ChromeStorage
+    AI -.->|"Optional BYOK Only"| LLM["Groq / Gemini API"]
 ```
 
----
-
-## 🧪 Manual QA & Testing Workflows
-
-For detailed manual testing instructions, step-by-step verification flows, and an investor demo script, see:
-👉 [MANUAL_QA_WORKFLOW_TESTING_GUIDE.md](file:///c:/Users/rajsh/Desktop/ALL%20PROJECTS/PROJECTS/ApplyMate/MANUAL_QA_WORKFLOW_TESTING_GUIDE.md)
+For full details, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ---
 
-## 🛠️ Getting Started & Installation
+## Install from Chrome Web Store
 
-### Build Extension
+1. Visit the **happlied** listing on the Chrome Web Store *(link to be added upon publication)*.
+2. Click **Add to Chrome** → **Add Extension**.
+3. Open **Options** to upload your PDF resume or complete onboarding, then press `Alt + A` on any job application form.
+
+---
+
+## Run Locally
+
 ```bash
-cd extension
+# 1. Clone the repository
+git clone https://github.com/amanshukla/happlied.git
+cd happlied/extension
+
+# 2. Install dependencies
 npm install
+
+# 3. Run unit & integration tests (143 tests)
+npm test
+
+# 4. Build production bundle (outputs to extension/dist/)
 npm run build
 ```
 
-### Run Automated Tests
-```bash
-npm test
-```
-All 10 test suites and 73 automated unit tests pass with 100% success.
-
-### Release Check & Quality Gate Audit
-```bash
-npm run release:check
-```
-Executes the test suite, dual-stage Vite bundling, bundle budget verification, and checks the `manifest.json` integrity.
-
-### Package for Chrome Web Store
-```bash
-npm run package
-```
-Generates `happlymate.zip` and `applymate.zip` ready for Chrome Web Store submission.
+**Load in Chrome:**
+1. Open `chrome://extensions/` and enable **Developer mode** (top right).
+2. Click **Load unpacked** and select the `extension/dist` folder.
 
 ---
 
-## 🎨 Brand & Identity (Completed)
+## Project Structure
 
-* **[DONE] Custom HapplyMate Logo & Store Iconography**:
-  - Official custom vector logo and high-resolution PNGs packaged:
-    - `16x16`: Browser tab and extension tray favicon
-    - `32x32`: Chrome extension manager
-    - `48x48`: Extensions menu icon
-    - `128x128`: Chrome Web Store official store icon
-  - Motif: Modern, cheerful, optimistic 'H' monogram with upward ascending launch trajectory and emerald/indigo gradient.
-  - Store Visual Assets: High-resolution 1280×800 screenshots and 440×280 promotional banner generator available at [`docs/store_assets_generator.html`](file:///c:/Users/rajsh/Desktop/ALL%20PROJECTS/PROJECTS/ApplyMate/docs/store_assets_generator.html).
+```text
+ApplyMate/
+├── docs/                        # Architecture, Development, Privacy & Changelog docs
+├── extension/
+│   ├── public/                  # manifest.json & 16/32/48/128/512 PNG/SVG icons
+│   ├── scripts/                 # Release verification script (verifyRelease.js)
+│   ├── src/
+│   │   ├── adapters/            # Google Forms, Workday, Greenhouse, Lever, Ashby, Zoho, Oracle, LinkedIn, Generic
+│   │   ├── background/          # MV3 serviceWorker.ts, messageRouter.ts, tabManager.ts
+│   │   ├── components/          # Shared UI components & OnboardingWizard
+│   │   ├── content/             # content.ts, domScanner.ts, labelExtractor.ts, fieldMatcher.ts, autofillEngine.ts
+│   │   ├── data/                # ISO 3166-2 country/state subdivision mappings
+│   │   ├── options/             # Full-page Dashboard (15 views)
+│   │   ├── popup/               # Extension Popup
+│   │   ├── services/            # aiService, resumeParserService, pdfParserService, jobExtractorService, storage/
+│   │   ├── sidepanel/           # 5-tab Chrome Side Panel
+│   │   ├── types/               # canonicalFields.ts, profile.ts, messaging.ts, savedJob.ts
+│   │   └── utils/               # security.ts (XSS/protocol/clipboard/input bounds)
+│   └── tests/                   # 16 Vitest suites (143 tests)
+├── .env.example                 # Placeholder environment variables
+├── CONTRIBUTING.md
+└── LICENSE
+```
 
 ---
 
-## 🛡️ Security & Privacy Guarantees
+## Privacy Note
 
-* **Zero External Telemetry**: HapplyMate transmits zero background telemetry or keystrokes.
-* **Sandboxed Storage**: Resumes and profiles are isolated inside browser-enforced origin storage.
-* **Minimal Privileges**: Manifest permissions are strictly limited to `activeTab`, `storage`, `sidePanel`, `scripting`, and `tabs`.
-* **Human-in-the-Loop**: Never auto-submits any application.
+**happlied** is **100% local-first**:
+* **Where data is stored:** All profile fields, education, experience, projects, resumes (PDF blobs), Answer Bank entries, saved jobs, and application records are stored exclusively in your browser's **IndexedDB** (`JobMateDB`). Extension preferences and optional BYOK API keys are stored in **`chrome.storage.local`**.
+* **No tracking or backend server:** happlied operates **no** remote database, telemetry, or analytics server.
+* **Optional AI:** External network calls occur **only** if you explicitly enable AI and enter your own Groq or Gemini API key in Settings—requests go directly from your browser to that provider.
+
+Read the full policy in [docs/PRIVACY.md](docs/PRIVACY.md).
 
 ---
 
-## 📄 License
+## Roadmap
 
-Distributed under the MIT License.
+- [ ] Optional encrypted cloud sync / backend proxy mode for teams
+- [ ] Additional ATS adapters (iCIMS, SmartRecruiters, Taleo)
+- [ ] Automated Playwright E2E suite against live sandbox forms
+- [ ] Custom user-defined field mapping rules in Settings
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+## Contact
+
+Built by **Aman Shukla** — open an issue or pull request in this repository for feedback, bug reports, or contributions.

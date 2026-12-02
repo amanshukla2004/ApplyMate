@@ -5,8 +5,6 @@ import { DANCING_SCRIPT_BASE64 } from './dancingScriptBase64';
 import { aiService } from '../services/ai/aiService';
 import { matchSubdivisionOption } from '../data/subdivisions';
 
-console.log('[happlied] Content script loaded on:', window.location.href);
-
 // Safe wrapper to send messages to background/runtime without uncaught promise rejections
 function safeSendMessage(message: any, callback?: (response: any) => void): void {
   try {

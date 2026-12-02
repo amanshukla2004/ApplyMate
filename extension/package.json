@@ -2,10 +2,27 @@
   "name": "happlied-extension",
   "version": "1.0.6",
   "description": "happlied - Personal Job Application Assistant & Career Copilot Chrome Extension",
+  "license": "MIT",
+  "author": "Aman Shukla",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/amanshukla/happlied.git"
+  },
+  "keywords": [
+    "chrome-extension",
+    "manifest-v3",
+    "job-application",
+    "autofill",
+    "rag",
+    "react",
+    "typescript",
+    "privacy-first"
+  ],
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "typecheck": "tsc --noEmit",
     "build": "tsc && vite build && vite build --config vite.content.config.ts",
     "package": "npm run build && powershell -Command \"$ProgressPreference = 'SilentlyContinue'; Compress-Archive -Path dist/* -DestinationPath happlied.zip -Force; Copy-Item happlied.zip happlymate.zip -Force; Copy-Item happlied.zip applymate.zip -Force\"",
     "release:check": "npm test && npm run build && node ./scripts/verifyRelease.js",
