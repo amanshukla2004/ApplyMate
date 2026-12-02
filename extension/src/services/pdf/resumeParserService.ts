@@ -5,6 +5,7 @@ import {
   ProjectRecord,
   SkillItem,
   SkillCategory,
+  CertificateRecord,
 } from '../../types/profile';
 
 export interface ParsedResumeData {
@@ -15,6 +16,7 @@ export interface ParsedResumeData {
   experience: ExperienceRecord[];
   projects: ProjectRecord[];
   skills: SkillItem[];
+  certificates?: CertificateRecord[];
   rawTextSummary: string;
 }
 
@@ -163,31 +165,38 @@ export class ResumeParserService {
   }
 
   private static classifySectionHeading(line: string): keyof ResumeSections | null {
-    const cleaned = line
+    let cleaned = line
       .replace(/^[\s•\-–—=*#|:]+|[\s•\-–—=*#|:]+$/g, '')
+      .replace(/^(?:\d+|[ivx]+)[.)]\s+/i, '')
+      .replace(/\s*\([^)]{1,25}\)\s*$/, '')
       .replace(/\s+/g, ' ')
       .trim();
+
+    // Collapse spaced-out headings like "E X P E R I E N C E"
+    if (/^(?:[A-Za-z]\s+){3,}[A-Za-z]$/.test(cleaned)) {
+      cleaned = cleaned.replace(/\s+/g, '');
+    }
 
     if (!cleaned || cleaned.length > 50 || cleaned.endsWith('.')) return null;
     if (cleaned.split(/\s+/).length > 5) return null;
 
     const lower = cleaned.toLowerCase();
-    if (/^(summary|professional summary|career summary|profile|about|about me|objective|career objective)$/i.test(lower)) {
+    if (/^(?:summary|professional summary|career summary|executive summary|profile|about|about me|objective|career objective)$/i.test(lower)) {
       return 'summary';
     }
-    if (/^(experience|work experience|professional experience|employment|employment history|work history|career history|internships?)$/i.test(lower)) {
+    if (/^(?:work\s+|professional\s+|relevant\s+|industry\s+|internship\s+)?(?:experience|employment(?:\s+history)?|work\s+history|career\s+history|internships?)(?:\s*&\s*internships?)?$/i.test(lower)) {
       return 'experience';
     }
-    if (/^(education|academics?|academic background|educational background|qualifications)$/i.test(lower)) {
+    if (/^(?:education|academics?|academic\s+background|educational\s+background|education\s*&\s*qualifications|qualifications)$/i.test(lower)) {
       return 'education';
     }
-    if (/^(projects?|personal projects?|key projects?|selected projects?|academic projects?)$/i.test(lower)) {
+    if (/^(?:personal\s+|key\s+|selected\s+|academic\s+|featured\s+)?projects?(?:\s*&\s*(?:publications|work))?$/i.test(lower)) {
       return 'projects';
     }
-    if (/^(skills?|technical skills?|core competencies|technologies|tech stack|skills\s*&\s*tools|competencies)$/i.test(lower)) {
+    if (/^(?:technical\s+|core\s+|key\s+)?(?:skills|competencies|technologies|tech\s+stack)(?:\s*&\s*(?:tools|technologies|frameworks))?$/i.test(lower)) {
       return 'skills';
     }
-    if (/^(certifications?|certificates?|awards?|honors?|publications?|languages?|interests?|volunteer|extracurriculars?|achievements?)$/i.test(lower)) {
+    if (/^(?:certifications?|certificates?|awards?|honors?|publications?|languages?|interests?|volunteer|extracurriculars?|achievements?)$/i.test(lower)) {
       return 'other';
     }
     return null;
@@ -761,6 +770,10 @@ export class ResumeParserService {
         (line.includes(' - ') && !line.match(/^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\d{4})\b/i));
 
       const isKnownTechOnly = Boolean(ResumeParserService.matchKnownTechnology(line.trim()));
+      const looksLikeShortProjectTitle =
+        /^[A-Z0-9][A-Za-z0-9\s&._():/+,-]{1,65}$/.test(line.trim()) &&
+        line.trim().split(/\s+/).length <= 7 &&
+        !/[.,;]$/.test(line.trim());
 
       const isTitleLine =
         !isBulletOrContinuation &&
@@ -771,7 +784,7 @@ export class ResumeParserService {
         line.length < 180 &&
         (
           (hasDelimiters && !startsWithActionVerb) ||
-          (!currentProject && /^[A-Z0-9][A-Za-z0-9\s&._-]{1,35}$/.test(line.trim()) && line.trim().split(/\s+/).length <= 4)
+          (looksLikeShortProjectTitle && (!currentProject || currentBullets.length > 0))
         );
 
       if (isTitleLine) {
@@ -1139,7 +1152,7 @@ export class ResumeParserService {
       };
     }
 
-    for (const sep of [' | ', ' — ', ' – ', ' - ', ' @ ']) {
+    for (const sep of [' | ', ' — ', ' – ', ' - ', ' @ ', ', ']) {
       if (line.includes(sep)) {
         const parts = line.split(sep).map((p) => p.trim()).filter(Boolean);
         if (parts.length >= 2) {

@@ -7,6 +7,8 @@ import { Chip } from '../../components/ui/Chip';
 import { ResumeRecord } from '../../types/profile';
 import { PDFParserService } from '../../services/pdf/pdfParserService';
 import { ResumeParserService, ParsedResumeData } from '../../services/pdf/resumeParserService';
+import { ResumeImportSchema, isEmptyImport, ResumeImport } from '../../services/resumeImport/schema';
+import { buildResumePrompt } from '../../prompts/resumeImportPrompt';
 
 export interface ResumeVaultViewProps {
   resumeList: ResumeRecord[];
@@ -31,6 +33,124 @@ export const ResumeVaultView: React.FC<ResumeVaultViewProps> = ({
   const [parsedData, setParsedData] = useState<ParsedResumeData | null>(null);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [parsingMessage, setParsingMessage] = useState<string | null>(null);
+  const [extractedRawText, setExtractedRawText] = useState<string>('');
+  const [jsonInput, setJsonInput] = useState<string>('');
+  const [jsonError, setJsonError] = useState<string | null>(null);
+  const [promptCopied, setPromptCopied] = useState(false);
+
+  const handleCopyPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(buildResumePrompt());
+      setPromptCopied(true);
+      setTimeout(() => setPromptCopied(false), 2500);
+    } catch {
+      setJsonError('Could not copy to clipboard. Please allow clipboard access.');
+    }
+  };
+
+  const handleImportJson = () => {
+    setJsonError(null);
+    const trimmed = jsonInput.trim();
+    if (!trimmed) {
+      setJsonError('Paste the JSON returned by your AI chat first.');
+      return;
+    }
+
+    // Strip optional ```json ... ``` markdown fences
+    const unwrapped = trimmed
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+
+    let rawObj: unknown;
+    try {
+      rawObj = JSON.parse(unwrapped);
+    } catch {
+      setJsonError('Invalid JSON. Make sure you copied the full JSON object from your AI chat.');
+      return;
+    }
+
+    const result = ResumeImportSchema.safeParse(rawObj);
+    if (!result.success) {
+      setJsonError('JSON does not match the expected resume schema. Please re-run the prompt.');
+      return;
+    }
+
+    const data: ResumeImport = result.data;
+    if (isEmptyImport(data)) {
+      setJsonError('The imported JSON has no profile fields.');
+      return;
+    }
+
+    const mapped: ParsedResumeData = {
+      personal: data.personal,
+      address: data.address,
+      links: {
+        ...data.links,
+        otherLinks: data.otherLinks.map((l, idx) => ({
+          id: `link-import-${Date.now()}-${idx}`,
+          label: l.label || 'Link',
+          url: l.url,
+        })),
+      },
+      education: data.education.map((e, idx) => ({
+        id: `edu-import-${Date.now()}-${idx}`,
+        level: e.level,
+        institution: e.institution,
+        degree: e.degree,
+        branch: e.branch,
+        board: e.board || undefined,
+        startYear: e.startYear,
+        graduationYear: e.graduationYear,
+        cgpa: e.cgpa,
+        percentage: e.percentage || undefined,
+        coursework: e.coursework || undefined,
+      })),
+      experience: data.experience.map((x, idx) => ({
+        id: `exp-import-${Date.now()}-${idx}`,
+        companyName: x.companyName,
+        designation: x.designation,
+        employmentType: (x.employmentType || 'Full-time') as 'Full-time',
+        startDate: x.startDate,
+        endDate: x.endDate,
+        currentlyWorking: x.currentlyWorking,
+        description: x.description,
+        achievements: x.achievements || undefined,
+        technologies: x.technologies,
+      })),
+      projects: data.projects.map((p, idx) => ({
+        id: `proj-import-${Date.now()}-${idx}`,
+        name: p.name,
+        shortDescription: p.shortDescription,
+        detailedDescription: p.detailedDescription,
+        achievements: p.achievements || undefined,
+        technologies: p.technologies,
+        startDate: p.startDate,
+        endDate: p.endDate,
+        githubUrl: p.githubUrl,
+        liveUrl: p.liveUrl,
+      })),
+      skills: data.skills.map((s, idx) => ({
+        id: `sk-import-${Date.now()}-${idx}`,
+        name: s.name,
+        category: s.category,
+        proficiency: 'Intermediate',
+      })),
+      certificates: data.certificates.map((c, idx) => ({
+        id: `cert-import-${Date.now()}-${idx}`,
+        name: c.name,
+        issuer: c.issuer,
+        issueDate: c.issueDate || undefined,
+        credentialId: c.credentialId || undefined,
+        credentialUrl: c.credentialUrl || undefined,
+      })),
+      rawTextSummary: `Imported JSON (${data.experience.length} exp, ${data.education.length} edu, ${data.projects.length} proj, ${data.skills.length} skills, ${data.certificates.length} certs)`,
+    };
+
+    setExtractedRawText('');
+    setParsedData(mapped);
+    setShowPreviewModal(true);
+  };
 
   const processAndParseFile = async (file: File, autoUpload = true) => {
     if (isParsing) return;
@@ -61,6 +181,7 @@ export const ResumeVaultView: React.FC<ResumeVaultViewProps> = ({
       }
 
       setParsingMessage('Running heuristic profile extractor...');
+      setExtractedRawText(text);
 
       const parsed = ResumeParserService.parse(text);
       setParsedData(parsed);
@@ -155,6 +276,45 @@ export const ResumeVaultView: React.FC<ResumeVaultViewProps> = ({
               disabled={isParsing}
             >
               {isParsing ? 'Parsing...' : 'Import Resume'}
+            </Button>
+          </div>
+        </div>
+
+        {/* AI Chat JSON Import (Zero-API reliable alternative) */}
+        <div className="glass card stack" style={{ gap: '10px', padding: '14px 16px' }}>
+          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+            <div>
+              <b style={{ fontSize: '14px' }}>Import via AI Chat (100% Accurate JSON)</b>
+              <p className="hint" style={{ fontSize: '12px', marginTop: '2px' }}>
+                Copy the prompt, paste it with your resume into ChatGPT / Gemini / Claude, then paste the JSON below.
+              </p>
+            </div>
+            <Button variant="soft" size="sm" onClick={handleCopyPrompt}>
+              {promptCopied ? 'Copied Prompt!' : 'Copy AI Prompt'}
+            </Button>
+          </div>
+
+          <textarea
+            className="input"
+            rows={4}
+            placeholder="Paste the JSON returned by your AI chat here..."
+            value={jsonInput}
+            onChange={(e) => {
+              setJsonInput(e.target.value);
+              if (jsonError) setJsonError(null);
+            }}
+            style={{ fontFamily: 'monospace', fontSize: '12px', resize: 'vertical' }}
+          />
+
+          {jsonError && (
+            <div style={{ color: 'var(--danger, #ef4444)', fontSize: '12px' }}>
+              {jsonError}
+            </div>
+          )}
+
+          <div className="row" style={{ justifyContent: 'flex-end' }}>
+            <Button size="sm" onClick={handleImportJson} disabled={!jsonInput.trim()}>
+              Parse &amp; Preview JSON
             </Button>
           </div>
         </div>
@@ -317,6 +477,28 @@ export const ResumeVaultView: React.FC<ResumeVaultViewProps> = ({
                   ))}
                 </div>
               </div>
+            )}
+
+            {/* Raw Extracted Text Inspector */}
+            {extractedRawText && (
+              <details className="glass card" style={{ padding: '10px 14px', fontSize: '12px' }}>
+                <summary style={{ cursor: 'pointer', fontWeight: 600 }}>
+                  View Extracted Raw Text ({extractedRawText.length} chars)
+                </summary>
+                <pre
+                  style={{
+                    marginTop: '8px',
+                    maxHeight: '180px',
+                    overflowY: 'auto',
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                    fontSize: '11px',
+                    opacity: 0.85,
+                  }}
+                >
+                  {extractedRawText}
+                </pre>
+              </details>
             )}
 
             {/* Modal Actions */}

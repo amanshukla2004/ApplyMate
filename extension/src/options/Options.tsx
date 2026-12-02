@@ -918,6 +918,15 @@ export const Options: React.FC = () => {
                     for (const sk of data.skills) {
                       await profileService.saveSkill(sk);
                     }
+                    if (data.certificates && data.certificates.length > 0) {
+                      setCertificateList((prev) => {
+                        const next = [...prev, ...data.certificates!];
+                        if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+                          chrome.storage.local.set({ applymate_certificates: next });
+                        }
+                        return next;
+                      });
+                    }
                     await loadData();
                     showToast('✨ Profile auto-populated from resume (100% Client-Side)!');
                   } catch (err) {

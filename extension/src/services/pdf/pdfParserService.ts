@@ -297,8 +297,27 @@ function groupIntoRows(items: PositionedTextItem[]): TextRow[] {
   return rows;
 }
 
+function mergeRowSpans(items: PositionedTextItem[], maxWordGap = 22): Array<{ startX: number; endX: number }> {
+  if (items.length === 0) return [];
+  const spans: Array<{ startX: number; endX: number }> = [
+    { startX: items[0].x, endX: items[0].x + items[0].width },
+  ];
+  for (let i = 1; i < items.length; i++) {
+    const prev = spans[spans.length - 1];
+    const currStart = items[i].x;
+    const currEnd = items[i].x + items[i].width;
+    if (currStart - prev.endX <= maxWordGap) {
+      prev.endX = Math.max(prev.endX, currEnd);
+    } else {
+      spans.push({ startX: currStart, endX: currEnd });
+    }
+  }
+  return spans;
+}
+
 function rowCrossesSplit(row: TextRow, splitX: number): boolean {
-  return row.items.some((item) => item.x < splitX - 6 && item.x + item.width > splitX + 6);
+  const spans = mergeRowSpans(row.items);
+  return spans.some((span) => span.startX < splitX - 6 && span.endX > splitX + 6);
 }
 
 function detectColumnSplitX(rows: TextRow[], pageWidth: number): number | null {
@@ -324,10 +343,10 @@ function detectColumnSplitX(rows: TextRow[], pageWidth: number): number | null {
       const hasLeft = row.items.some((it) => it.x + it.width <= x + 2);
       const hasRight = row.items.some((it) => it.x >= x - 2);
       if (hasLeft && hasRight) {
-        // Ensure there is an actual horizontal gap around splitX between left and right items
+        // Ensure there is a genuine vertical column gutter (>= 26 pt) around splitX
         const leftMax = Math.max(...row.items.filter((it) => it.x + it.width <= x + 2).map((it) => it.x + it.width));
         const rightMin = Math.min(...row.items.filter((it) => it.x >= x - 2).map((it) => it.x));
-        if (rightMin - leftMax >= 12) {
+        if (rightMin - leftMax >= 26) {
           dualColumnRows++;
         }
       } else if (hasLeft) {
