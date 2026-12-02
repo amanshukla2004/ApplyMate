@@ -66,6 +66,16 @@ Links:
 - Put LinkedIn, GitHub, portfolio, LeetCode and Codeforces in their own fields. Put every other link (CodeChef, GeeksforGeeks, HackerRank, Behance, Dribbble, Medium, Kaggle, ORCID, Google Scholar and so on) in otherLinks as {"label": "...", "url": "..."}.
 - Full URLs starting with https://. If only a username is given, build the full URL. If you are not sure, use "".
 
+Hyperlinks and PDF Link Extraction (IMPORTANT):
+- Do NOT rely only on extracted or visible PDF text to identify links.
+- Inspect the PDF's embedded hyperlinks and link annotations, including clickable text, icons, symbols, images, and invisible hyperlink overlays.
+- Extract the actual destination URL (URI) of every hyperlink across the header, experience, projects, certifications, and footer.
+- Extract project-specific GitHub repository URLs and live/demo/publication URLs separately for each project. Do not confuse a general GitHub profile URL with an individual project's repository URL.
+- Extract certificate verification URLs and credential links.
+- If a PDF contains multiple links with the same label, preserve each distinct URL in the appropriate field. Do not assume a link is absent just because its URL is not visible in the extracted text.
+- For scanned PDFs or image-based resumes, inspect the rendered pages and identify visible QR codes or link references where possible. Do not invent destination URLs.
+- Before generating the final JSON, verify that every page and all embedded PDF link annotations have been checked and no available link has been silently omitted.
+
 Privacy:
 - Do NOT include date of birth, age, gender, race, religion, nationality, marital status, photo, or any other sensitive personal detail.
 

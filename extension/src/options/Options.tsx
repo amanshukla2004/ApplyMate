@@ -71,6 +71,27 @@ type SectionId =
   | 'saved-jobs'
   | 'settings';
 
+function splitPhoneNumber(raw: string): { code: string; number: string } {
+  const phone = (raw || '').trim();
+  if (!phone) return { code: '+91', number: '' };
+  const spaced = phone.match(/^(\+\d{1,3})[\s-]+(.+)$/);
+  if (spaced) return { code: spaced[1], number: spaced[2].trim() };
+  const compact = phone.match(/^\+(\d{8,15})$/);
+  if (compact) {
+    const digits = compact[1];
+    if (digits.length === 11 && (digits.startsWith('1') || digits.startsWith('7'))) {
+      return { code: `+${digits.slice(0, 1)}`, number: digits.slice(1) };
+    }
+    if (digits.length === 12) {
+      return { code: `+${digits.slice(0, 2)}`, number: digits.slice(2) };
+    }
+    if (digits.length === 13) {
+      return { code: `+${digits.slice(0, 3)}`, number: digits.slice(3) };
+    }
+  }
+  return { code: '+91', number: phone.replace(/^\+\d{1,3}\s*/, '') };
+}
+
 export const Options: React.FC = () => {
   const [activeSection, setActiveSection] = useState<SectionId>('overview');
   const [isDirty, setIsDirty] = useState(false);
@@ -262,17 +283,9 @@ export const Options: React.FC = () => {
       }
 
       if (p.personal.phone) {
-        if (p.personal.phone.startsWith('+')) {
-          const match = p.personal.phone.match(/^(\+\d+)\s*(.*)$/);
-          if (match) {
-            setPhoneCountryCode(match[1]);
-            setPhoneNumberOnly(match[2].trim());
-          } else {
-            setPhoneNumberOnly(p.personal.phone);
-          }
-        } else {
-          setPhoneNumberOnly(p.personal.phone);
-        }
+        const parsedPhone = splitPhoneNumber(p.personal.phone);
+        setPhoneCountryCode(parsedPhone.code);
+        setPhoneNumberOnly(parsedPhone.number);
       }
     } catch (err) {
       console.warn('Failed to load options data:', err);
@@ -524,13 +537,9 @@ export const Options: React.FC = () => {
     if (originalProfile) {
       setProfile(JSON.parse(JSON.stringify(originalProfile)));
       if (originalProfile.personal.phone) {
-        const match = originalProfile.personal.phone.match(/^(\+\d+)\s*(.*)$/);
-        if (match) {
-          setPhoneCountryCode(match[1]);
-          setPhoneNumberOnly(match[2].trim());
-        } else {
-          setPhoneNumberOnly(originalProfile.personal.phone);
-        }
+        const parsedPhone = splitPhoneNumber(originalProfile.personal.phone);
+        setPhoneCountryCode(parsedPhone.code);
+        setPhoneNumberOnly(parsedPhone.number);
       } else {
         setPhoneCountryCode('+91');
         setPhoneNumberOnly('');
