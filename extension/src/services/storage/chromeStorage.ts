@@ -20,6 +20,11 @@ export class ChromeStorageClient {
     if (this.hasChromeStorage()) {
       return new Promise((resolve) => {
         chrome.storage.local.get([SETTINGS_KEY], (result) => {
+          if (chrome.runtime?.lastError) {
+            console.warn('[chromeStorage] Read warning:', chrome.runtime.lastError.message);
+            resolve(DEFAULT_SETTINGS);
+            return;
+          }
           if (result && result[SETTINGS_KEY]) {
             resolve({ ...DEFAULT_SETTINGS, ...result[SETTINGS_KEY] });
           } else {
@@ -46,8 +51,13 @@ export class ChromeStorageClient {
     const updated = { ...current, ...settings };
 
     if (this.hasChromeStorage()) {
-      return new Promise((resolve) => {
+      return new Promise((resolve, reject) => {
         chrome.storage.local.set({ [SETTINGS_KEY]: updated }, () => {
+          if (chrome.runtime?.lastError) {
+            console.warn('[chromeStorage] Write error:', chrome.runtime.lastError.message);
+            reject(new Error(chrome.runtime.lastError.message));
+            return;
+          }
           resolve(updated);
         });
       });
@@ -64,7 +74,12 @@ export class ChromeStorageClient {
   async clearSettings(): Promise<void> {
     if (this.hasChromeStorage()) {
       return new Promise((resolve) => {
-        chrome.storage.local.remove([SETTINGS_KEY], () => resolve());
+        chrome.storage.local.remove([SETTINGS_KEY], () => {
+          if (chrome.runtime?.lastError) {
+            console.warn('[chromeStorage] Clear warning:', chrome.runtime.lastError.message);
+          }
+          resolve();
+        });
       });
     }
     localStorage.removeItem(SETTINGS_KEY);

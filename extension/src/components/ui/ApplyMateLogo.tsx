@@ -1,14 +1,7 @@
 import React from 'react';
 
 /**
- * #TODO: [Brand & Identity]
- * Design custom vector SVG and multi-resolution PNG icons for HapplyMate:
- * - 16x16 px (Browser tab favicon, extension tray)
- * - 32x32 px (Chrome extension management & high-DPI displays)
- * - 48x48 px (Chrome extension menu & permissions dialog)
- * - 128x128 px (Chrome Web Store official icon & installation banner)
- * Motif requirements: A joyful, modern geometric emblem uniting 'H' & 'A' with
- * an upward launch arrow and a subtle optimistic smile curve in brand charcoal and sage (#4C4541 -> #AEAC78).
+ * Brand logo component for happlied (charcoal and sage motif: #4C4541 -> #AEAC78).
  */
 
 export interface HapplyMateLogoProps {

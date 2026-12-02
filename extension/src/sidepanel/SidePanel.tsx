@@ -193,7 +193,9 @@ export const SidePanel: React.FC = () => {
 
   useEffect(() => {
     if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
-      const listener = (msg: any) => {
+      const listener = (msg: any, sender: chrome.runtime.MessageSender) => {
+        if (sender.id && sender.id !== chrome.runtime.id) return;
+        if (!msg || typeof msg !== 'object') return;
         if ((msg.type === 'WORKDAY_STEP_CHANGED' || msg.type === 'FORM_STEP_CHANGED') && msg.data) {
           processFields(msg.data.fields, msg.data.website);
           if (msg.data.stepTitle) {

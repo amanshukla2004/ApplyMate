@@ -8,6 +8,16 @@ import { JobExtractorService } from '../services/savedJob/jobExtractorService';
 import { SavedJobRecord } from '../types/savedJob';
 import { answerService } from '../services/answerService';
 import { projectService } from '../services/projectService';
+import { boundTextInput } from '../utils/security';
+
+function stripDangerousKeys<T extends Record<string, unknown>>(obj: T): Partial<T> {
+  const clean: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    clean[k] = v;
+  }
+  return clean as Partial<T>;
+}
 
 export class MessageRouter {
   static init(): void {
@@ -15,7 +25,7 @@ export class MessageRouter {
 
     chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendResponse) => {
       // Security Boundary: Validate that message originates exclusively from our extension
-      if (sender.id && sender.id !== chrome.runtime.id) {
+      if (!sender || sender.id !== chrome.runtime.id) {
         sendResponse({ success: false, error: 'Unauthorized message sender' });
         return false;
       }
@@ -201,8 +211,9 @@ export class MessageRouter {
 
       case 'SAVE_RAW_JOB': {
         try {
-          const rawText = (message as { type: 'SAVE_RAW_JOB'; data: { text: string } }).data?.text || '';
-          if (!rawText.trim()) {
+          const rawInput = (message as { type: 'SAVE_RAW_JOB'; data?: { text?: unknown } }).data?.text;
+          const rawText = boundTextInput(typeof rawInput === 'string' ? rawInput : '', 50000);
+          if (!rawText) {
             return { success: false, error: 'Cannot save empty job text' };
           }
 
@@ -268,8 +279,12 @@ export class MessageRouter {
 
       case 'UPDATE_SAVED_JOB': {
         try {
-          const { id, partial } = message as { type: 'UPDATE_SAVED_JOB'; id: string; partial: Partial<SavedJobRecord> };
-          const updated = await savedJobRepository.update(id, partial);
+          const { id, partial } = message as { type: 'UPDATE_SAVED_JOB'; id: unknown; partial: unknown };
+          if (typeof id !== 'string' || !id.trim() || !partial || typeof partial !== 'object' || Array.isArray(partial)) {
+            return { success: false, error: 'Invalid UPDATE_SAVED_JOB payload' };
+          }
+          const safePartial = stripDangerousKeys(partial as Record<string, unknown>);
+          const updated = await savedJobRepository.update(id, safePartial as Partial<SavedJobRecord>);
           return { success: true, data: updated };
         } catch (err) {
           return { success: false, error: (err as Error).message };
@@ -278,7 +293,10 @@ export class MessageRouter {
 
       case 'DELETE_SAVED_JOB': {
         try {
-          const { id } = message as { type: 'DELETE_SAVED_JOB'; id: string };
+          const { id } = message as { type: 'DELETE_SAVED_JOB'; id: unknown };
+          if (typeof id !== 'string' || !id.trim()) {
+            return { success: false, error: 'Invalid DELETE_SAVED_JOB id' };
+          }
           const deleted = await savedJobRepository.delete(id);
           return { success: true, data: deleted };
         } catch (err) {
@@ -288,7 +306,10 @@ export class MessageRouter {
 
       case 'RERUN_JOB_EXTRACTION': {
         try {
-          const { id } = message as { type: 'RERUN_JOB_EXTRACTION'; id: string };
+          const { id } = message as { type: 'RERUN_JOB_EXTRACTION'; id: unknown };
+          if (typeof id !== 'string' || !id.trim()) {
+            return { success: false, error: 'Invalid RERUN_JOB_EXTRACTION id' };
+          }
           const existing = await savedJobRepository.getById(id);
           if (!existing) {
             return { success: false, error: `Saved job with id ${id} not found` };

@@ -844,9 +844,9 @@ export class AIService {
       };
     }
 
-    // 1. Company Alignment & Motivation ("Why NOCT?", "Why our company?", "Why do you want to join our company?")
+    // 1. Company Alignment & Motivation ("Why <Company>?", "Why our company?", "Why do you want to join our company?")
     const isCompanyInterest =
-      qNorm.includes('why noct') ||
+      /^why\s+[a-z0-9]{2,25}$/i.test(qNorm) ||
       qNorm.includes('why our company') ||
       qNorm.includes('why this company') ||
       qNorm.includes('join our company') ||

@@ -212,7 +212,6 @@ export class ZohoRecruitAdapter implements FormAdapter {
         f.confidence = 1.0;
         f.status = 'MATCHED';
       } else if (
-        labelLower.includes('why noct') ||
         labelLower.includes('why ') ||
         labelLower.includes('why do you want') ||
         labelLower.includes('why are you interested')

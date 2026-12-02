@@ -46,7 +46,10 @@ function safeSendMessageAsync<T = any>(message: any): Promise<T | null> {
 }
 
 // Listen for messages from background worker or side panel
-chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendResponse) => {
+  if (sender.id && sender.id !== chrome.runtime.id) {
+    return false;
+  }
   if (!message || typeof message !== 'object') {
     return false;
   }
@@ -307,6 +310,7 @@ function initFloatingWidget(): boolean {
   fab.title = 'happlied - Click to Autofill (Alt+A) • Drag to move';
   fab.setAttribute('role', 'button');
   fab.setAttribute('tabindex', '0');
+  fab.setAttribute('aria-label', 'happlied Autofill Form (Alt+A)');
 
   const fabText = document.createElement('span');
   fabText.className = 'fab-text';
@@ -403,9 +407,12 @@ function initFloatingWidget(): boolean {
 
   globalToastFn = triggerToast;
 
-  fab.onclick = async () => {
-    await executeAutofillFromProfile();
-  };
+  fab.addEventListener('keydown', async (e: KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      await executeAutofillFromProfile();
+    }
+  });
 
   container.appendChild(toast);
   container.appendChild(fab);

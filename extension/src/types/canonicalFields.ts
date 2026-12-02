@@ -836,7 +836,6 @@ export const CANONICAL_FIELDS: Record<ApplicationField, CanonicalFieldDefinition
     category: 'preferences',
     dataType: 'select',
     aliases: [
-      'would you like nasdaq to keep your application details and contact you about other job opportunities in the future',
       'keep your application details and contact you about other job opportunities',
       'contact you about other job opportunities',
       'future job opportunities',
