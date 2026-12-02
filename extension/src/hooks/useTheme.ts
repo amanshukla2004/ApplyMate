@@ -4,7 +4,7 @@ export type ThemeMode = 'light' | 'dark' | 'system';
 export type CalmMode = 'on' | 'off';
 
 export function useTheme() {
-  const [theme, setThemeState] = useState<ThemeMode>('system');
+  const [theme, setThemeState] = useState<ThemeMode>('light');
   const [calm, setCalmState] = useState<CalmMode>('off');
 
   useEffect(() => {
@@ -15,7 +15,8 @@ export function useTheme() {
           setThemeState(res.theme as ThemeMode);
           applyTheme(res.theme as ThemeMode);
         } else {
-          applyTheme('system');
+          setThemeState('light');
+          applyTheme('light');
         }
         if (res.calm) {
           setCalmState(res.calm as CalmMode);
