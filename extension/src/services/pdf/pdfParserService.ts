@@ -1,431 +1,382 @@
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+
+if (typeof Worker !== 'undefined' && pdfjsLib.GlobalWorkerOptions) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+}
+
+export interface PositionedTextItem {
+  str: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+interface TextRow {
+  y: number;
+  minX: number;
+  maxX: number;
+  items: PositionedTextItem[];
+}
+
 /**
- * Client-Side PDF Text & Hyperlink Extractor
- * 
- * Extracts clean plain text and embedded URI annotations directly from PDF binary data
- * (ArrayBuffer or Uint8Array) inside the browser thread using native Web APIs without
- * sending any data to external servers.
- * 
- * Privacy Guarantee: 100% Client-Side. Zero network transmission.
+ * Pure client-side PDF text extractor powered by Mozilla PDF.js (pdfjs-dist).
+ * Decodes compressed object streams, /ToUnicode CMaps, CID fonts, and
+ * reconstructs reading order for single- and two-column resume layouts
+ * using exact (x, y) coordinates — 100% offline with a local extension worker.
  */
-
 export class PDFParserService {
-  /**
-   * Extracts clean plain text and embedded hyperlinks from a PDF File or ArrayBuffer.
-   */
   static async extractText(fileOrBuffer: File | ArrayBuffer | Uint8Array): Promise<string> {
-    let bytes: Uint8Array;
+    let buffer: ArrayBuffer;
+    let fileName = '';
+    let mimeType = '';
 
-    if (ArrayBuffer.isView(fileOrBuffer)) {
-      bytes = new Uint8Array(fileOrBuffer.buffer, fileOrBuffer.byteOffset, fileOrBuffer.byteLength);
-    } else if (fileOrBuffer instanceof ArrayBuffer) {
-      bytes = new Uint8Array(fileOrBuffer);
-    } else if (typeof (fileOrBuffer as any)?.arrayBuffer === 'function') {
-      const buffer = await (fileOrBuffer as File).arrayBuffer();
-      bytes = new Uint8Array(buffer);
+    if (fileOrBuffer instanceof File) {
+      fileName = fileOrBuffer.name || '';
+      mimeType = fileOrBuffer.type || '';
+      buffer = await fileOrBuffer.arrayBuffer();
+    } else if (fileOrBuffer instanceof Uint8Array) {
+      buffer = fileOrBuffer.buffer.slice(
+        fileOrBuffer.byteOffset,
+        fileOrBuffer.byteOffset + fileOrBuffer.byteLength
+      ) as ArrayBuffer;
     } else {
-      bytes = new Uint8Array(fileOrBuffer as any);
+      buffer = fileOrBuffer;
     }
 
-    if (bytes.byteLength === 0) {
-      throw new Error('The selected file is empty (0 bytes). Please upload a valid PDF resume.');
+    const bytes = new Uint8Array(buffer);
+    if (bytes.length === 0) {
+      throw new Error('The uploaded file is empty (0 bytes). Please select a valid PDF file.');
     }
 
-    if (bytes.byteLength > 15 * 1024 * 1024) {
-      throw new Error('File size exceeds 15 MB limit. Please upload a standard resume document.');
-    }
+    this.rejectKnownBinaryFormats(bytes);
 
-    // Reject known binary non-PDF formats (ZIP/DOCX, OLE/DOC, PNG, JPEG, GIF)
-    const isZipOrDocx = bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
-    const isOleDoc = bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
-    const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
-    const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-    const isGif = bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46;
-    if (isZipOrDocx || isOleDoc || isPng || isJpeg || isGif) {
-      throw new Error('Unsupported file format. Please upload a text-based PDF (.pdf) resume (Word and image files are not supported).');
-    }
+    const binaryString = new TextDecoder('latin1').decode(bytes);
+    const hasPdfHeader = binaryString.slice(0, 1024).includes('%PDF-');
 
-    const binaryString = this.uint8ArrayToString(bytes);
-
-    // Verify PDF header
-    if (!binaryString.includes('%PDF-')) {
-      if (typeof (fileOrBuffer as File)?.name === 'string' && !/\.pdf$/i.test((fileOrBuffer as File).name)) {
-        throw new Error('Unsupported file format. Please upload a text-based PDF (.pdf) resume.');
+    if (!hasPdfHeader) {
+      if (fileName && !/\.pdf$/i.test(fileName) && mimeType !== 'application/pdf' && mimeType !== 'text/plain') {
+        throw new Error('Unsupported file format. Please upload a valid text-based PDF (.pdf) resume.');
       }
-      const textDecoder = new TextDecoder('utf-8', { fatal: false });
-      return textDecoder.decode(bytes);
+      return new TextDecoder('utf-8').decode(bytes);
     }
 
-    if (/\/Encrypt\b/.test(binaryString)) {
-      throw new Error('This PDF is password-protected or encrypted. Please upload an unencrypted PDF.');
-    }
-
-    // 1. Extract embedded /URI hyperlinks from PDF annotations (e.g. LinkedIn, GitHub, Portfolio URLs)
-    const extractedUrls = new Set<string>(this.extractPdfHyperlinks(binaryString));
-
-    const textChunks: string[] = [];
-
-    // 2. Extract and decompress all FlateDecode streams sequentially
-    const streamRegex = /stream[\r\n]+([\s\S]*?)[\r\n]+endstream/g;
-    let match: RegExpExecArray | null;
-    let streamsFound = false;
-
-    while ((match = streamRegex.exec(binaryString)) !== null) {
-      const streamStart = match.index + match[0].indexOf('stream') + 6;
-      let actualStart = streamStart;
-      if (bytes[actualStart] === 0x0d) actualStart++;
-      if (bytes[actualStart] === 0x0a) actualStart++;
-
-      const streamEnd = match.index + match[0].lastIndexOf('endstream');
-      let actualEnd = streamEnd;
-      if (actualEnd > actualStart && (bytes[actualEnd - 1] === 0x0a || bytes[actualEnd - 1] === 0x0d)) actualEnd--;
-      if (actualEnd > actualStart && (bytes[actualEnd - 1] === 0x0a || bytes[actualEnd - 1] === 0x0d)) actualEnd--;
-
-      const streamSlice = bytes.subarray(actualStart, actualEnd);
-
-      const precedingDict = binaryString.substring(Math.max(0, match.index - 500), match.index);
-      const isFlate = precedingDict.includes('/FlateDecode') || precedingDict.includes('/Fl');
-
-      if (isFlate) {
-        try {
-          const decompressed = await this.decompressFlate(streamSlice);
-          if (decompressed) {
-            // Scan decompressed streams (like /ObjStm) for embedded links and annotations
-            const streamUrls = this.extractPdfHyperlinks(decompressed);
-            for (const u of streamUrls) {
-              extractedUrls.add(u);
-            }
-
-            const parsed = this.parseTextFromStream(decompressed);
-            if (parsed.trim()) {
-              textChunks.push(parsed);
-              streamsFound = true;
-            }
-          }
-        } catch {
-          const rawDecompressed = this.uint8ArrayToString(streamSlice);
-          const streamUrls = this.extractPdfHyperlinks(rawDecompressed);
-          for (const u of streamUrls) {
-            extractedUrls.add(u);
-          }
-
-          const rawParsed = this.parseTextFromStream(rawDecompressed);
-          if (rawParsed.trim()) {
-            textChunks.push(rawParsed);
-            streamsFound = true;
-          }
-        }
-      } else {
-        const rawContent = this.uint8ArrayToString(streamSlice);
-        const streamUrls = this.extractPdfHyperlinks(rawContent);
-        for (const u of streamUrls) {
-          extractedUrls.add(u);
-        }
-
-        const rawParsed = this.parseTextFromStream(rawContent);
-        if (rawParsed.trim()) {
-          textChunks.push(rawParsed);
-          streamsFound = true;
-        }
-      }
-    }
-
-    // 3. Fallback to doc-level search only if streams produced no valid text
-    if (!streamsFound) {
-      const docLevelParsed = this.parseTextFromStream(binaryString);
-      if (docLevelParsed.trim()) {
-        textChunks.push(docLevelParsed);
-      }
-    }
-
-    // Append extracted hyperlinks so resume parser knows about hidden PDF links
-    if (extractedUrls.size > 0) {
-      textChunks.push('\n[EMBEDDED_LINKS]\n' + Array.from(extractedUrls).join('\n'));
-    }
-
-    const combined = textChunks.join('\n');
-    return this.cleanExtractedText(combined);
-  }
-
-  /**
-   * Scans PDF dictionary annotations and stream content for /URI hyperlinks and professional URLs.
-   */
-  private static extractPdfHyperlinks(binary: string): string[] {
-    const urls = new Set<string>();
-    const uriRegex = /\/URI\s*(?:\(([^)]+)\)|<([0-9a-fA-F]+)>)/g;
-    let match: RegExpExecArray | null;
-
-    while ((match = uriRegex.exec(binary)) !== null) {
-      let rawUrl = '';
-      if (match[1]) {
-        rawUrl = this.decodePdfString(`(${match[1]})`);
-      } else if (match[2]) {
-        rawUrl = this.decodePdfString(`<${match[2]}>`);
-      }
-      if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://') || rawUrl.startsWith('mailto:')) {
-        const clean = rawUrl.replace(/^mailto:/, '').replace(/[)>"';]+$/, '').trim();
-        if (clean && !clean.includes('ams.org') && !clean.includes('scripts.sil.org')) {
-          urls.add(clean);
-        }
-      }
-    }
-
-    // Also scan for direct URLs (e.g., in /ObjStm or decompressed streams)
-    const directRegex = /https?:\/\/[^\s<>()"']+/g;
-    while ((match = directRegex.exec(binary)) !== null) {
-      const clean = match[0].replace(/[)>"';]+$/, '').trim();
-      if (
-        clean.includes('linkedin.com') ||
-        clean.includes('github.com') ||
-        clean.includes('leetcode.com') ||
-        clean.includes('vercel.app') ||
-        clean.includes('streamlit.app') ||
-        clean.includes('render.com') ||
-        clean.includes('onrender.com') ||
-        /\.(?:dev|me|io)\b/.test(clean)
-      ) {
-        urls.add(clean);
-      }
-    }
-
-    return Array.from(urls);
-  }
-
-  /**
-   * Decompresses a FlateDecode (zlib/deflate) byte array using the browser's native DecompressionStream.
-   */
-  private static async decompressFlate(bytes: Uint8Array): Promise<string | null> {
-    if (typeof DecompressionStream === 'undefined') {
-      return null;
+    if (binaryString.includes('/Encrypt')) {
+      throw new Error('This PDF is encrypted or password-protected. Please upload an unlocked, text-based PDF.');
     }
 
     try {
-      const stream = new ReadableStream({
-        start(controller) {
-          controller.enqueue(bytes);
-          controller.close();
-        },
-      });
-
-      const decompressed = stream.pipeThrough(new DecompressionStream('deflate'));
-      const reader = decompressed.getReader();
-      const chunks: Uint8Array[] = [];
-      let totalLength = 0;
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) {
-          chunks.push(value);
-          totalLength += value.length;
-        }
+      return await this.extractWithPdfJs(bytes);
+    } catch (err) {
+      if (this.isPasswordError(err)) {
+        throw new Error('This PDF is encrypted or password-protected. Please upload an unlocked, text-based PDF.');
       }
-
-      const merged = new Uint8Array(totalLength);
-      let offset = 0;
-      for (const chunk of chunks) {
-        merged.set(chunk, offset);
-        offset += chunk.length;
+      // Fallback only for minimal/xref-less synthetic PDF streams (e.g. unit test fixtures)
+      const fallback = this.extractMinimalPdfFallback(binaryString);
+      if (fallback.trim()) {
+        return fallback;
       }
-
-      const decoder = new TextDecoder('latin1');
-      return decoder.decode(merged);
-    } catch {
-      // Try deflate-raw by stripping 2-byte zlib header if present
-      try {
-        const rawBytes = bytes.length > 2 && bytes[0] === 0x78 ? bytes.subarray(2, bytes.length - 4) : bytes;
-        const rawStream = new ReadableStream({
-          start(controller) {
-            controller.enqueue(rawBytes);
-            controller.close();
-          },
-        });
-        const decompressed = rawStream.pipeThrough(new DecompressionStream('deflate-raw'));
-        const reader = decompressed.getReader();
-        const chunks: Uint8Array[] = [];
-        let totalLength = 0;
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (value) {
-            chunks.push(value);
-            totalLength += value.length;
-          }
-        }
-
-        const merged = new Uint8Array(totalLength);
-        let offset = 0;
-        for (const chunk of chunks) {
-          merged.set(chunk, offset);
-          offset += chunk.length;
-        }
-
-        const decoder = new TextDecoder('latin1');
-        return decoder.decode(merged);
-      } catch {
-        return null;
-      }
+      throw err;
     }
   }
 
-  /**
-   * Parses PDF text operators (BT ... ET, Tj, TJ, T*, Td) from a decoded stream sequentially.
-   */
-  private static parseTextFromStream(content: string): string {
-    const lines: string[] = [];
-
-    // Match text blocks: BT ... ET
-    const btRegex = /BT([\s\S]*?)ET/g;
-    let btMatch: RegExpExecArray | null;
-
-    while ((btMatch = btRegex.exec(content)) !== null) {
-      const block = btMatch[1];
-      const extractedBlockText = this.parseOperatorsSequential(block);
-      if (extractedBlockText.trim()) {
-        lines.push(extractedBlockText.trim());
-      }
+  private static rejectKnownBinaryFormats(bytes: Uint8Array): void {
+    const isZipOrDocx = bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
+    const isOleDoc = bytes.length >= 4 && bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
+    const isPng = bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+    const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const isGif = bytes.length >= 3 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46;
+    if (isZipOrDocx || isOleDoc || isPng || isJpeg || isGif) {
+      throw new Error('Unsupported file format. Please upload a text-based PDF (.pdf) rather than a Word document or image.');
     }
-
-    if (lines.length === 0) {
-      const looseText = this.parseOperatorsSequential(content);
-      if (looseText.trim()) lines.push(looseText.trim());
-    }
-
-    return lines.join('\n');
   }
 
-  /**
-   * Parses text operators in strict stream order, preserving line breaks and kerning spaces.
-   */
-  private static parseOperatorsSequential(block: string): string {
-    const result: string[] = [];
-    let currentLine = '';
+  private static isPasswordError(err: unknown): boolean {
+    if (!err || typeof err !== 'object') return false;
+    const name = (err as { name?: string }).name || '';
+    const msg = (err as { message?: string }).message || '';
+    return name === 'PasswordException' || /password|encrypted/i.test(msg);
+  }
 
-    // Regex matching:
-    // 1. TJ arrays: \[([\s\S]*?)\]\s*TJ
-    // 2. Tj / ' / " operators (supporting 1-level nested balanced parentheses):
-    // 3. Newline: T\*
-    // 4. Move text position: ([-0-9.]+)\s+([-0-9.]+)\s+(T[dD])
-    const litStr = '\\((?:\\\\.|[^()]|\\((?:\\\\.|[^()])*\\))*\\)';
-    const operatorRegex = new RegExp(
-      `\\[([\\s\\S]*?)\\]\\s*TJ|(${litStr}|<[0-9a-fA-F]+>)\\s*(Tj|'|")|T\\*|([-0-9.]+)\\s+([-0-9.]+)\\s+(T[dD])`,
-      'g'
-    );
-    let match: RegExpExecArray | null;
+  private static async extractWithPdfJs(bytes: Uint8Array): Promise<string> {
+    const loadingTask = pdfjsLib.getDocument({
+      data: bytes.slice(),
+      verbosity: 0,
+    });
 
-    while ((match = operatorRegex.exec(block)) !== null) {
-      if (match[1] !== undefined) {
-        // TJ Array: [ (str) -250 (str2) ]
-        const arrayContent = match[1];
-        const tokenRegex = new RegExp(`${litStr}|<[0-9a-fA-F]+>|[-0-9.]+`, 'g');
-        let tokenMatch: RegExpExecArray | null;
-        let lastWasSpace = false;
+    const pdf = await loadingTask.promise;
+    const pageTexts: string[] = [];
+    const extractedUrls = new Set<string>();
 
-        while ((tokenMatch = tokenRegex.exec(arrayContent)) !== null) {
-          const item = tokenMatch[0];
-          if (item.startsWith('(') || item.startsWith('<')) {
-            const text = this.decodePdfString(item);
-            currentLine += text;
-            lastWasSpace = text.endsWith(' ');
-          } else {
-            const num = parseFloat(item);
-            // In PDF font coordinates, a negative displacement < -70 corresponds to a word space
-            if (!isNaN(num) && num < -70 && !lastWasSpace && currentLine.length > 0 && !currentLine.endsWith(' ')) {
-              currentLine += ' ';
-              lastWasSpace = true;
+    try {
+      for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        const page = await pdf.getPage(pageNum);
+        const viewport = page.getViewport({ scale: 1 });
+        const textContent = await page.getTextContent();
+
+        const items: PositionedTextItem[] = [];
+        for (const rawItem of textContent.items) {
+          if (!('str' in rawItem) || typeof rawItem.str !== 'string') continue;
+          const str = this.normalizePdfText(rawItem.str);
+          if (!str) continue;
+
+          const transform = Array.isArray(rawItem.transform) ? rawItem.transform : [1, 0, 0, 1, 0, 0];
+          const x = Number(transform[4]) || 0;
+          const y = Number(transform[5]) || 0;
+          const width = Math.max(0, Number(rawItem.width) || 0);
+          const height = Math.max(8, Number(rawItem.height) || Math.abs(Number(transform[3])) || 10);
+
+          items.push({ str, x, y, width, height });
+        }
+
+        const pageText = reconstructPageText(items, viewport.width || 612);
+        if (pageText.trim()) {
+          pageTexts.push(pageText);
+        }
+
+        try {
+          const annotations = await page.getAnnotations();
+          for (const annot of annotations) {
+            if (annot?.subtype === 'Link' && typeof annot.url === 'string' && /^https?:\/\//i.test(annot.url)) {
+              extractedUrls.add(annot.url);
             }
           }
+        } catch {
+          // Ignore annotation read errors on malformed pages
         }
-      } else if (match[2] !== undefined) {
-        // Single Tj, ', "
-        const op = match[3];
-        if (op === "'" || op === '"') {
-          if (currentLine.trim()) result.push(currentLine.trim());
-          currentLine = '';
-        }
-        currentLine += this.decodePdfString(match[2]);
-      } else if (match[0] === 'T*') {
-        if (currentLine.trim()) result.push(currentLine.trim());
-        currentLine = '';
-      } else if (match[6] !== undefined) {
-        // Td or TD (vertical offset)
-        const ty = parseFloat(match[5]);
-        if (Math.abs(ty) > 1) {
-          if (currentLine.trim()) result.push(currentLine.trim());
-          currentLine = '';
-        } else if (Math.abs(parseFloat(match[4])) > 10 && !currentLine.endsWith(' ')) {
-          currentLine += ' ';
-        }
+      }
+    } finally {
+      await loadingTask.destroy();
+    }
+
+    let combined = pageTexts.join('\n\n').replace(/\n{3,}/g, '\n\n').trim();
+    if (extractedUrls.size > 0) {
+      const missingUrls = Array.from(extractedUrls).filter((u) => !combined.includes(u));
+      if (missingUrls.length > 0) {
+        combined = combined ? `${combined}\n${missingUrls.join('\n')}` : missingUrls.join('\n');
       }
     }
 
-    if (currentLine.trim()) {
-      result.push(currentLine.trim());
-    }
-
-    return result.join('\n');
+    return combined;
   }
 
-  private static decodePdfString(raw: string): string {
-    if (!raw) return '';
-
-    // Hex string: <48656c6c6f> or UTF-16BE <FEFF...>
-    if (raw.startsWith('<') && raw.endsWith('>')) {
-      const hex = raw.slice(1, -1).replace(/\s+/g, '');
-      if (/^feff/i.test(hex) && hex.length >= 8) {
-        let res = '';
-        for (let i = 4; i + 3 < hex.length; i += 4) {
-          const code = parseInt(hex.slice(i, i + 4), 16);
-          if (!isNaN(code) && code > 0) res += String.fromCharCode(code);
-        }
-        return res;
-      }
-      let res = '';
-      for (let i = 0; i < hex.length; i += 2) {
-        const code = parseInt(hex.substr(i, 2), 16);
-        if (!isNaN(code) && code > 0) res += String.fromCharCode(code);
-      }
-      return res;
-    }
-
-    // Literal string: (Hello World)
-    if (raw.startsWith('(') && raw.endsWith(')')) {
-      let str = raw.slice(1, -1);
-      str = str
-        .replace(/\\([0-7]{1,3})/g, (_, oct) => String.fromCharCode(parseInt(oct, 8)))
-        .replace(/\\n/g, '\n')
-        .replace(/\\r/g, '\r')
-        .replace(/\\t/g, '\t')
-        .replace(/\\b/g, '\b')
-        .replace(/\\f/g, '\f')
-        .replace(/\\\(/g, '(')
-        .replace(/\\\)/g, ')')
-        .replace(/\\\\/g, '\\');
-      return str;
-    }
-
-    return raw;
-  }
-
-  private static cleanExtractedText(text: string): string {
+  private static normalizePdfText(text: string): string {
     return text
-      .replace(/\r\n/g, '\n')
-      .replace(/\r/g, '\n')
-      .replace(/[ \t]+/g, ' ')
-      .replace(/\s+[j|]\s+/g, ' | ')
-      .replace(/\{\s*(\d{4}|[A-Za-z]+)/g, '- $1')
-      .replace(/work\s*ows\b/gi, 'workflows')
-      .replace(/con\s*icts\b/gi, 'conflicts')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim();
+      .replace(/\uFB00/g, 'ff')
+      .replace(/\uFB01/g, 'fi')
+      .replace(/\uFB02/g, 'fl')
+      .replace(/\uFB03/g, 'ffi')
+      .replace(/\uFB04/g, 'ffl')
+      .replace(/\u00A0/g, ' ')
+      .replace(/[\u2022\u25CF\u25AA\u25E6\u2219\uF0B7]/g, '•');
   }
 
-  private static uint8ArrayToString(bytes: Uint8Array): string {
-    let str = '';
-    const chunk = 8192;
-    for (let i = 0; i < bytes.length; i += chunk) {
-      str += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + chunk)));
+  private static extractMinimalPdfFallback(binaryString: string): string {
+    const btEtRegex = /BT([\s\S]*?)ET/g;
+    const chunks: string[] = [];
+    let match: RegExpExecArray | null;
+
+    while ((match = btEtRegex.exec(binaryString)) !== null) {
+      const block = match[1];
+      const strRegex = /\(((?:\\.|[^()\\]|\((?:\\.|[^()\\])*\))*)\)\s*(?:Tj|'|")/g;
+      let strMatch: RegExpExecArray | null;
+      while ((strMatch = strRegex.exec(block)) !== null) {
+        const decoded = strMatch[1]
+          .replace(/\\n/g, '\n')
+          .replace(/\\r/g, '\r')
+          .replace(/\\t/g, '\t')
+          .replace(/\\\(/g, '(')
+          .replace(/\\\)/g, ')')
+          .replace(/\\\\/g, '\\');
+        if (decoded.trim()) chunks.push(decoded);
+      }
     }
-    return str;
+
+    return chunks.join('\n').trim();
   }
+}
+
+/**
+ * Reconstructs reading order from positioned PDF.js text runs on a single page.
+ * Groups runs into horizontal rows, detects two-column body layouts via vertical
+ * gutter analysis, and reads left column top-to-bottom before right column.
+ */
+export function reconstructPageText(items: PositionedTextItem[], pageWidth = 612): string {
+  const nonEmpty = items.filter((item) => item.str.trim().length > 0);
+  if (nonEmpty.length === 0) return '';
+
+  const rows = groupIntoRows(nonEmpty);
+  const splitX = detectColumnSplitX(rows, pageWidth);
+
+  if (splitX === null) {
+    return rows.map((row) => joinRowItems(row.items)).join('\n');
+  }
+
+  // Keep full-width header rows above and footer rows below the two-column region in normal order
+  const firstSplitIdx = rows.findIndex((row) => !rowCrossesSplit(row, splitX));
+  let lastSplitIdx = -1;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (!rowCrossesSplit(rows[i], splitX)) {
+      lastSplitIdx = i;
+      break;
+    }
+  }
+
+  const headerRows: TextRow[] = [];
+  const footerRows: TextRow[] = [];
+  const bodyItems: PositionedTextItem[] = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    if (firstSplitIdx !== -1 && i < firstSplitIdx && rowCrossesSplit(row, splitX)) {
+      headerRows.push(row);
+    } else if (lastSplitIdx !== -1 && i > lastSplitIdx && rowCrossesSplit(row, splitX)) {
+      footerRows.push(row);
+    } else {
+      bodyItems.push(...row.items);
+    }
+  }
+
+  const leftItems: PositionedTextItem[] = [];
+  const rightItems: PositionedTextItem[] = [];
+
+  for (const item of bodyItems) {
+    if (item.x + Math.min(item.width * 0.25, 10) < splitX) {
+      leftItems.push(item);
+    } else {
+      rightItems.push(item);
+    }
+  }
+
+  const sections: string[] = [];
+  if (headerRows.length > 0) {
+    sections.push(headerRows.map((r) => joinRowItems(r.items)).join('\n'));
+  }
+  if (leftItems.length > 0) {
+    sections.push(groupIntoRows(leftItems).map((r) => joinRowItems(r.items)).join('\n'));
+  }
+  if (rightItems.length > 0) {
+    sections.push(groupIntoRows(rightItems).map((r) => joinRowItems(r.items)).join('\n'));
+  }
+  if (footerRows.length > 0) {
+    sections.push(footerRows.map((r) => joinRowItems(r.items)).join('\n'));
+  }
+
+  return sections.join('\n');
+}
+
+function groupIntoRows(items: PositionedTextItem[]): TextRow[] {
+  const sorted = [...items].sort((a, b) => {
+    if (Math.abs(b.y - a.y) > 3) return b.y - a.y;
+    return a.x - b.x;
+  });
+
+  const rows: TextRow[] = [];
+  for (const item of sorted) {
+    const yTol = Math.max(3, Math.min(6, item.height * 0.45));
+    const existing = rows.find((r) => Math.abs(r.y - item.y) <= yTol);
+    if (existing) {
+      existing.items.push(item);
+      existing.minX = Math.min(existing.minX, item.x);
+      existing.maxX = Math.max(existing.maxX, item.x + item.width);
+    } else {
+      rows.push({
+        y: item.y,
+        minX: item.x,
+        maxX: item.x + item.width,
+        items: [item],
+      });
+    }
+  }
+
+  for (const row of rows) {
+    row.items.sort((a, b) => a.x - b.x);
+  }
+  rows.sort((a, b) => b.y - a.y);
+  return rows;
+}
+
+function rowCrossesSplit(row: TextRow, splitX: number): boolean {
+  return row.items.some((item) => item.x < splitX - 6 && item.x + item.width > splitX + 6);
+}
+
+function detectColumnSplitX(rows: TextRow[], pageWidth: number): number | null {
+  if (rows.length < 8) return null;
+
+  const minCandidate = pageWidth * 0.26;
+  const maxCandidate = pageWidth * 0.74;
+  let bestSplit: number | null = null;
+  let bestScore = -1;
+
+  for (let x = minCandidate; x <= maxCandidate; x += 6) {
+    let leftOnlyRows = 0;
+    let rightOnlyRows = 0;
+    let dualColumnRows = 0;
+    let crossingItems = 0;
+
+    for (const row of rows) {
+      const hasCrossing = rowCrossesSplit(row, x);
+      if (hasCrossing) {
+        crossingItems++;
+        continue;
+      }
+      const hasLeft = row.items.some((it) => it.x + it.width <= x + 2);
+      const hasRight = row.items.some((it) => it.x >= x - 2);
+      if (hasLeft && hasRight) {
+        // Ensure there is an actual horizontal gap around splitX between left and right items
+        const leftMax = Math.max(...row.items.filter((it) => it.x + it.width <= x + 2).map((it) => it.x + it.width));
+        const rightMin = Math.min(...row.items.filter((it) => it.x >= x - 2).map((it) => it.x));
+        if (rightMin - leftMax >= 12) {
+          dualColumnRows++;
+        }
+      } else if (hasLeft) {
+        leftOnlyRows++;
+      } else if (hasRight) {
+        rightOnlyRows++;
+      }
+    }
+
+    const totalLeft = leftOnlyRows + dualColumnRows;
+    const totalRight = rightOnlyRows + dualColumnRows;
+    if (
+      dualColumnRows >= 3 &&
+      (rightOnlyRows >= 1 || dualColumnRows >= 6) &&
+      totalLeft >= 4 &&
+      totalRight >= 4 &&
+      crossingItems <= Math.max(3, Math.floor(rows.length * 0.15))
+    ) {
+      const score = dualColumnRows * 3 + Math.min(totalLeft, totalRight) - crossingItems * 4;
+      if (score > bestScore) {
+        bestScore = score;
+        bestSplit = x;
+      }
+    }
+  }
+
+  return bestSplit;
+}
+
+function joinRowItems(items: PositionedTextItem[]): string {
+  if (items.length === 0) return '';
+  let result = items[0].str.trimEnd();
+  let prevEnd = items[0].x + items[0].width;
+
+  for (let i = 1; i < items.length; i++) {
+    const item = items[i];
+    const text = item.str;
+    if (!text) continue;
+
+    const gap = item.x - prevEnd;
+    const avgCharWidth = item.width > 0 && text.length > 0 ? item.width / text.length : 4;
+    const needsSpace =
+      gap > Math.max(1.5, avgCharWidth * 0.25) &&
+      !result.endsWith(' ') &&
+      !text.startsWith(' ');
+
+    result += (needsSpace ? ' ' : '') + text;
+    prevEnd = Math.max(prevEnd, item.x + item.width);
+  }
+
+  return result.replace(/\s{2,}/g, ' ').trim();
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ResumeParserService } from '../src/services/pdf/resumeParserService';
-import { PDFParserService } from '../src/services/pdf/pdfParserService';
+import { PDFParserService, reconstructPageText } from '../src/services/pdf/pdfParserService';
 import { extractBulletPoints } from '../src/options/views/ProjectsView';
 
 describe('ResumeParserService', () => {
@@ -255,5 +255,166 @@ Built custom tool bindings for streaming responses.`;
     expect(bullets.length).toBe(2);
     expect(bullets[0]).toContain('autonomous LangGraph router, enabling automated data extraction across endpoints.');
     expect(bullets[1]).toBe('Built custom tool bindings for streaming responses.');
+  });
+});
+
+describe('reconstructPageText (2-column & layout reconstruction)', () => {
+  it('reads full-width header first, then left column top-to-bottom, then right column', () => {
+    const items = [
+      // Full-width top header
+      { str: 'Priya Sharma — Full Stack Engineer', x: 120, y: 760, width: 320, height: 14 },
+      // Left column (x ~ 40..220)
+      { str: 'SKILLS', x: 40, y: 700, width: 50, height: 11 },
+      { str: 'TypeScript, React', x: 40, y: 682, width: 110, height: 10 },
+      { str: 'Node.js, PostgreSQL', x: 40, y: 666, width: 120, height: 10 },
+      { str: 'EDUCATION', x: 40, y: 640, width: 70, height: 11 },
+      { str: 'B.Tech in CS', x: 40, y: 622, width: 80, height: 10 },
+      // Right column (x ~ 280..540)
+      { str: 'EXPERIENCE', x: 280, y: 700, width: 80, height: 11 },
+      { str: 'Software Engineer', x: 280, y: 682, width: 110, height: 10 },
+      { str: 'Acme Corp', x: 280, y: 666, width: 70, height: 10 },
+      { str: '2022 - Present', x: 280, y: 650, width: 90, height: 10 },
+      { str: 'Built scalable APIs.', x: 280, y: 634, width: 130, height: 10 },
+    ];
+
+    const output = reconstructPageText(items, 612);
+    const lines = output.split('\n');
+
+    expect(lines[0]).toBe('Priya Sharma — Full Stack Engineer');
+    const skillsIdx = lines.indexOf('SKILLS');
+    const eduIdx = lines.indexOf('B.Tech in CS');
+    const expIdx = lines.indexOf('EXPERIENCE');
+    expect(skillsIdx).toBeGreaterThan(0);
+    expect(eduIdx).toBeGreaterThan(skillsIdx);
+    expect(expIdx).toBeGreaterThan(eduIdx);
+  });
+
+  it('extracts multiple experience entries, multiple degrees, and explicit custom skills', () => {
+    const multiEntryResume = `
+Priya Nair
+priya.nair@example.com | +91 98765 43210 | Bengaluru, Karnataka, India
+
+PROFESSIONAL EXPERIENCE
+Backend Developer at Razorpay
+Jan 2023 - Present
+• Built high-throughput settlement pipelines in Go and Kafka.
+
+Cloud Solutions Architect | Freshworks | Mar 2021 - Dec 2022
+• Automated multi-region deployments with Terraform.
+
+Systems Analyst
+Infosys
+06/2019 - 02/2021
+• Maintained enterprise billing APIs.
+
+ACADEMIC BACKGROUND
+Indian Institute of Science
+Master of Technology in Computer Science
+2017 - 2019 | CGPA: 9.10 / 10.0
+
+NIT Surathkal
+Bachelor of Technology in Information Technology
+2013 - 2017 | CGPA: 8.75 / 10.0
+
+TECHNICAL SKILLS
+Cloud & Infra: Terraform, Kafka, Kubernetes, Docker
+Design & Tools: Figma, Go, PostgreSQL
+`;
+
+    const parsed = ResumeParserService.parse(multiEntryResume);
+
+    expect(parsed.personal.fullName).toBe('Priya Nair');
+    expect(parsed.experience.length).toBe(3);
+    expect(parsed.experience[0].designation).toBe('Backend Developer');
+    expect(parsed.experience[0].companyName).toBe('Razorpay');
+    expect(parsed.experience[0].startDate).toBe('Jan 2023');
+    expect(parsed.experience[0].endDate).toBe('Present');
+    expect(parsed.experience[0].currentlyWorking).toBe(true);
+
+    expect(parsed.experience[1].designation).toBe('Cloud Solutions Architect');
+    expect(parsed.experience[1].companyName).toBe('Freshworks');
+    expect(parsed.experience[2].designation).toBe('Systems Analyst');
+    expect(parsed.experience[2].companyName).toBe('Infosys');
+
+    expect(parsed.education.length).toBe(2);
+    expect(parsed.education[0].level).toBe('pg');
+    expect(parsed.education[0].institution).toContain('Indian Institute of Science');
+    expect(parsed.education[1].level).toBe('ug');
+    expect(parsed.education[1].institution).toContain('NIT Surathkal');
+
+    const skillNames = parsed.skills.map((s) => s.name);
+    expect(skillNames).toContain('Terraform');
+    expect(skillNames).toContain('Kafka');
+    expect(skillNames).toContain('Figma');
+  });
+
+  it('keeps single-column resumes with right-aligned dates in single-column reading order', () => {
+    const items = [
+      { str: 'Liam OConnor', x: 40, y: 760, width: 120, height: 14 },
+      { str: 'EXPERIENCE', x: 40, y: 730, width: 80, height: 11 },
+      { str: 'Senior Engineer — Stripe', x: 40, y: 710, width: 160, height: 10 },
+      { str: 'Jan 2022 - Present', x: 450, y: 710, width: 95, height: 10 },
+      { str: '• Built distributed payment webhooks and idempotency keys for global checkout flows.', x: 40, y: 694, width: 490, height: 10 },
+      { str: 'Software Engineer — Shopify', x: 40, y: 672, width: 170, height: 10 },
+      { str: 'Jun 2019 - Dec 2021', x: 450, y: 672, width: 95, height: 10 },
+      { str: '• Optimized GraphQL storefront caching and reduced p95 latency across regions.', x: 40, y: 656, width: 480, height: 10 },
+      { str: 'EDUCATION', x: 40, y: 630, width: 75, height: 11 },
+      { str: 'University of Toronto', x: 40, y: 612, width: 130, height: 10 },
+      { str: '2015 - 2019', x: 480, y: 612, width: 65, height: 10 },
+      { str: 'Bachelor of Science in Computer Science', x: 40, y: 596, width: 220, height: 10 },
+    ];
+
+    const output = reconstructPageText(items, 612);
+    const lines = output.split('\n');
+    expect(lines[2]).toContain('Senior Engineer — Stripe');
+    expect(lines[2]).toContain('Jan 2022 - Present');
+    expect(lines[4]).toContain('Software Engineer — Shopify');
+    expect(lines[4]).toContain('Jun 2019 - Dec 2021');
+  });
+
+  it('extracts and parses a spec-valid PDF buffer end-to-end via pdfjs-dist', async () => {
+    const streamContent = [
+      'BT',
+      '/F1 12 Tf',
+      '50 750 Td (Maya Lin) Tj',
+      '0 -20 Td (maya.lin@example.com | London, UK) Tj',
+      '0 -25 Td (EXPERIENCE) Tj',
+      '0 -18 Td (Staff Engineer at Monzo | May \'22 - Current) Tj',
+      '0 -16 Td (- Designed real-time fraud scoring services.) Tj',
+      'ET',
+    ].join('\n');
+
+    const objects = [
+      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+      '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+      '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n',
+      `4 0 obj\n<< /Length ${streamContent.length} >>\nstream\n${streamContent}\nendstream\nendobj\n`,
+      '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+    ];
+
+    let pdf = '%PDF-1.4\n';
+    const offsets: number[] = [0];
+    for (const obj of objects) {
+      offsets.push(pdf.length);
+      pdf += obj;
+    }
+    const xrefOffset = pdf.length;
+    pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    for (let i = 1; i < offsets.length; i++) {
+      pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+    }
+    pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+
+    const bytes = new TextEncoder().encode(pdf);
+    const extracted = await PDFParserService.extractText(bytes);
+    const parsed = ResumeParserService.parse(extracted);
+
+    expect(extracted).toContain('Maya Lin');
+    expect(parsed.personal.fullName).toBe('Maya Lin');
+    expect(parsed.personal.email).toBe('maya.lin@example.com');
+    expect(parsed.experience.length).toBe(1);
+    expect(parsed.experience[0].designation).toBe('Staff Engineer');
+    expect(parsed.experience[0].companyName).toBe('Monzo');
+    expect(parsed.experience[0].currentlyWorking).toBe(true);
   });
 });
