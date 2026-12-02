@@ -6,18 +6,20 @@
 [![Manifest](https://img.shields.io/badge/Chrome-Manifest%20V3-blue)](#install-from-chrome-web-store)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-<!-- Demo GIF Placeholder -->
-> **Demo GIF:** `![happlied demo](./docs/assets/demo.gif)` *(Add a 15–30s screen recording of 1-click autofill + Side Panel AI drafting)*
+<!-- Demo Video -->
+> **Demo Video:** [Watch `happlied` in action (happlied-workingVideo.mp4)](./happlied-resources/happlied-workingVideo.mp4)
 
 ---
 
 ## Screenshots
 
-| Extension Popup & Quick Save | Side Panel Scan & AI Draft | Full-Page Profile & Saved Jobs |
+| Extension Popup & Quick Save | Side Panel Scan & AI Draft | Full-Page Dashboard |
 | :---: | :---: | :---: |
-| `![Popup](./docs/assets/screenshot-popup.png)` | `![Side Panel](./docs/assets/screenshot-sidepanel.png)` | `![Dashboard](./docs/assets/screenshot-dashboard.png)` |
+| ![Popup](./happlied-resources/popup.png) | ![Side Panel](./happlied-resources/sidepanel.png) | ![Dashboard](./happlied-resources/dashboard.png) |
 
-*(Recommended Chrome Web Store screenshot size: `1280x800`)*
+| Dashboard + Side Panel Workflow |
+| :---: |
+| ![Dashboard and Side Panel](./happlied-resources/dashboard+sidepanel.png) |
 
 ---
 
@@ -161,4 +163,4 @@ MIT — see [LICENSE](LICENSE).
 
 ## Contact
 
-Built by **Aman Shukla** — open an issue or pull request in this repository for feedback, bug reports, or contributions.
+Built by **Aman Shukla** — for support, security, or privacy inquiries, email **security.blogwho@gmail.com** or open an issue in this repository.

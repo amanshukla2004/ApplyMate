@@ -1043,7 +1043,13 @@ export const Options: React.FC = () => {
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '10px', borderTop: '1px solid var(--border)' }}>
               <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                Need help? Email: <strong>support@happlied.com</strong>
+                Need help? Email:{' '}
+                <a
+                  href="mailto:security.blogwho@gmail.com"
+                  style={{ color: 'var(--theme)', fontWeight: 700, textDecoration: 'none' }}
+                >
+                  security.blogwho@gmail.com
+                </a>
               </span>
               <button
                 type="button"
