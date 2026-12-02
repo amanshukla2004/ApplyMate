@@ -1,9 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Card } from '../../components/ui/Card';
 import { Ring } from '../../components/ui/Ring';
 import { Pill } from '../../components/ui/Pill';
 import { Button } from '../../components/ui/Button';
 import { UserProfile, ApplicationRecord } from '../../types/profile';
+import { buildResumePrompt } from '../../prompts/resumeImportPrompt';
 
 export interface OverviewViewProps {
   profile: UserProfile | null;
@@ -40,8 +41,20 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [boostDismissed, setBoostDismissed] = useState(false);
 
-  // Application status counts
+  useEffect(() => {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+        chrome.storage.local.get(['happlied_overview_boost_dismissed'], (res) => {
+          if (res?.happlied_overview_boost_dismissed) setBoostDismissed(true);
+        });
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
+
   const savedCount = applications.filter((a) => a.status === 'Saved').length;
   const appliedCount = applications.filter((a) => a.status === 'Applied').length;
   const interviewCount = applications.filter((a) => a.status === 'Interview').length;
@@ -49,6 +62,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const hasPersonal = Boolean(
     profile?.personal?.firstName && profile?.personal?.email && profile?.personal?.phone
   );
+  const isNothingImported = !hasPersonal && educationCount === 0 && experienceCount === 0 && projectsCount === 0;
+  const isSectionsIncomplete = educationCount === 0 || experienceCount === 0 || projectsCount === 0;
 
   // Calculate missing essential sections that need candidate attention to hit 100%
   const missingSections: { label: string; section: string }[] = [];
@@ -154,27 +169,96 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 <Pill variant="m">100% Private (Zero-Cloud)</Pill>
               </div>
               <p style={{ margin: 0, color: 'var(--muted)', fontSize: '13.5px', lineHeight: 1.5 }}>
-                Drop your existing PDF resume below. happlied automatically extracts your contact details, education, projects, and technical skills directly in your browser without uploading to any remote server.
+                Choose how to fill your profile: use your own free AI chat for everything, or upload a PDF locally for basics only.
               </p>
             </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', width: '100%' }}>
+              <div className="glass card stack" style={{ gap: '8px', padding: '14px' }}>
+                <div className="row sp">
+                  <strong style={{ fontSize: '14px' }}>Fill everything with AI chat</strong>
+                  <Pill variant="m">Recommended</Pill>
+                </div>
+                <p className="hint" style={{ fontSize: '12px', margin: 0 }}>
+                  Education, experience, projects &amp; skills (~2 min). Uses your own free chat account.
+                </p>
+                <Button size="sm" onClick={() => onNavigate('import')}>
+                  Import with AI
+                </Button>
+              </div>
+              <div className="glass card stack" style={{ gap: '8px', padding: '14px' }}>
+                <div className="row sp">
+                  <strong style={{ fontSize: '14px' }}>Upload PDF</strong>
+                  <span className="pill" style={{ fontSize: '11px' }}>10 sec</span>
+                </div>
+                <p className="hint" style={{ fontSize: '12px', margin: 0 }}>
+                  Basics only, stays on your device.
+                </p>
+                <Button variant="soft" size="sm" onClick={() => fileInputRef.current?.click()} disabled={isUploading}>
+                  {isUploading ? 'Parsing Resume...' : 'Upload PDF (basics only)'}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* State B: Basics imported, sections incomplete */}
+      {!isNothingImported && isSectionsIncomplete && !boostDismissed && (
+        <div className="glass card row sp" style={{ padding: '14px 18px', flexWrap: 'wrap', gap: '12px' }}>
+          <div>
+            <strong style={{ fontSize: '14px' }}>
+              Your profile is at {readiness}%. Reach most of your profile in 2 minutes with your own free AI chat.
+            </strong>
+          </div>
+          <div className="row" style={{ gap: '8px', flexWrap: 'wrap' }}>
             <Button
               size="sm"
-              style={{
-                background: '#4C4541',
-                color: '#ffffff',
-                fontWeight: 700,
-                padding: '10px 20px',
-                borderRadius: '10px',
-                border: 'none',
-                boxShadow: '0 4px 14px rgba(76, 69, 65, 0.25)',
-                cursor: 'pointer',
+              onClick={async () => {
+                try {
+                  await navigator.clipboard?.writeText(buildResumePrompt());
+                } catch {
+                  // Ignore
+                }
+                window.open('https://chatgpt.com', '_blank', 'noopener,noreferrer');
+                onNavigate('import');
               }}
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isUploading}
             >
-              {isUploading ? 'Parsing Resume...' : '📄 Upload Resume (PDF)'}
+              Copy prompt &amp; open ChatGPT
+            </Button>
+            <Button variant="soft" size="sm" onClick={() => onNavigate('import')}>
+              Continue
+            </Button>
+            <Button
+              variant="soft"
+              size="sm"
+              onClick={() => {
+                setBoostDismissed(true);
+                try {
+                  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+                    chrome.storage.local.set({ happlied_overview_boost_dismissed: true });
+                  }
+                } catch {
+                  // Ignore
+                }
+              }}
+            >
+              Not now
             </Button>
           </div>
+        </div>
+      )}
+
+      {/* State C: Core sections complete */}
+      {!isSectionsIncomplete && (
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <button
+            type="button"
+            onClick={() => onNavigate('import')}
+            className="hint"
+            style={{ background: 'none', border: 'none', padding: 0, textDecoration: 'underline', cursor: 'pointer', fontSize: '12px' }}
+          >
+            Re-import with AI
+          </button>
         </div>
       )}
 
@@ -263,6 +347,24 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </span>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+              {isSectionsIncomplete && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('import')}
+                  style={{
+                    background: '#4C4541',
+                    border: 'none',
+                    color: '#ffffff',
+                    borderRadius: '6px',
+                    padding: '4px 10px',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Import everything with AI
+                </button>
+              )}
               {missingSections.map((m) => (
                 <button
                   key={m.section}

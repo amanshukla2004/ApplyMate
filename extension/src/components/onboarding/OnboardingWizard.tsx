@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Button } from '../ui/Button';
 import { Pill } from '../ui/Pill';
+import { AiImportCard } from '../import/AiImportCard';
 import { UserProfile, ResumeRecord } from '../../types/profile';
 import { resumeService } from '../../services/resumeService';
 import { profileService } from '../../services/profileService';
@@ -22,6 +23,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   onProfileUpdated,
 }) => {
   const [step, setStep] = useState<1 | 2 | 3>(resumes.length > 0 ? 2 : 1);
+  const [subView, setSubView] = useState<'choices' | 'ai'>('choices');
+  const [route, setRoute] = useState<'ai' | 'local' | 'manual'>('manual');
+  const [boostSkipped, setBoostSkipped] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
   const [parseMessage, setParseMessage] = useState<string | null>(null);
   const [simulatedFill, setSimulatedFill] = useState(false);
@@ -35,6 +39,31 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [linkedIn, setLinkedIn] = useState(profile?.links?.linkedInUrl || '');
   const [github, setGithub] = useState(profile?.links?.githubUrl || '');
   const [resumeDriveUrl, setResumeDriveUrl] = useState(profile?.links?.resumeDriveUrl || '');
+
+  const applyParsedToOnboarding = async (parsed: Awaited<ReturnType<typeof ResumeParserService.parse>>) => {
+    setFirstName((prev) => prev || parsed.personal.firstName || '');
+    setLastName((prev) => prev || parsed.personal.lastName || '');
+    setEmail((prev) => prev || parsed.personal.email || '');
+    setPhone((prev) => prev || parsed.personal.phone || '');
+    setLinkedIn((prev) => prev || parsed.links.linkedInUrl || '');
+    setGithub((prev) => prev || parsed.links.githubUrl || '');
+
+    await profileService.updateProfile({
+      personal: parsed.personal as any,
+      address: parsed.address as any,
+      links: parsed.links as any,
+    });
+    for (const edu of parsed.education || []) {
+      await profileService.saveEducation(edu);
+    }
+    for (const exp of parsed.experience || []) {
+      await profileService.saveExperience(exp);
+    }
+    for (const sk of parsed.skills || []) {
+      await profileService.saveSkill(sk);
+    }
+    if (onProfileUpdated) await onProfileUpdated();
+  };
 
   const handleFileUpload = async (file: File) => {
     if (isParsing) return;
@@ -208,36 +237,93 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         </div>
 
         {/* STEP 1: RESUME UPLOAD */}
-        {step === 1 && (
+        {step === 1 && subView === 'ai' && (
+          <div className="onboarding-step-body stack" style={{ gap: '10px' }}>
+            <button
+              type="button"
+              className="onboarding-subtle-link"
+              style={{ alignSelf: 'flex-start' }}
+              onClick={() => setSubView('choices')}
+            >
+              ← Back to choices
+            </button>
+            <AiImportCard
+              variant="onboarding"
+              onSkipManual={() => {
+                setSubView('choices');
+                setRoute('manual');
+                setStep(2);
+              }}
+              onApply={async (parsed) => {
+                await applyParsedToOnboarding(parsed);
+                setRoute('ai');
+                setSubView('choices');
+                setStep(2);
+              }}
+            />
+          </div>
+        )}
+
+        {step === 1 && subView === 'choices' && (
           <div className="onboarding-step-body">
             <div className="onboarding-title-group">
               <h3 style={{ fontSize: '18px', fontWeight: 700, margin: '0 0 4px' }}>
-                Drop your resume to get started
+                Choose how to fill your profile
               </h3>
               <p style={{ fontSize: '12.5px', color: 'var(--muted)', margin: 0, lineHeight: 1.45 }}>
-                Zero cloud uploads. Your PDF is parsed 100% locally in your browser to extract your work history, skills, and links.
+                Pick the free AI chat route for everything, or upload a PDF locally for basics only.
               </p>
             </div>
 
-            <div
-              className={`onboarding-dropzone ${isParsing ? 'parsing' : ''}`}
-              onClick={() => !isParsing && fileInputRef.current?.click()}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                if (isParsing) return;
-                const file = e.dataTransfer.files?.[0];
-                if (file) handleFileUpload(file);
-              }}
-            >
-              <div style={{ fontSize: '32px', marginBottom: '8px' }}>
-                {isParsing ? '⚙️' : '📄'}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '10px' }}>
+              <div className="glass card stack" style={{ gap: '8px', padding: '12px 14px' }}>
+                <div className="row sp">
+                  <strong style={{ fontSize: '14px' }}>Fill everything with AI chat</strong>
+                  <Pill variant="m">Recommended</Pill>
+                </div>
+                <p className="hint" style={{ fontSize: '12px', margin: 0 }}>
+                  Education, experience, projects and skills. About 2 min. Uses your own free chat account.
+                </p>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setRoute('ai');
+                    setSubView('ai');
+                  }}
+                >
+                  Start with AI chat
+                </Button>
               </div>
-              <div style={{ fontWeight: 600, fontSize: '14px', marginBottom: '4px' }}>
-                {isParsing ? 'Extracting Resume...' : 'Click or Drag PDF Resume here'}
-              </div>
-              <div style={{ fontSize: '11.5px', color: 'var(--muted)' }}>
-                {parseMessage || 'Supports .pdf format · 100% Zero-Cloud'}
+
+              <div className="glass card stack" style={{ gap: '8px', padding: '12px 14px' }}>
+                <strong style={{ fontSize: '14px' }}>Upload PDF here</strong>
+                <p className="hint" style={{ fontSize: '12px', margin: 0 }}>
+                  Basics only, 10 sec. Your PDF never leaves your device.
+                </p>
+                <div
+                  className={`onboarding-dropzone ${isParsing ? 'parsing' : ''}`}
+                  onClick={() => !isParsing && fileInputRef.current?.click()}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (isParsing) return;
+                    const file = e.dataTransfer.files?.[0];
+                    if (file) {
+                      setRoute('local');
+                      handleFileUpload(file);
+                    }
+                  }}
+                >
+                  <div style={{ fontSize: '26px', marginBottom: '4px' }}>
+                    {isParsing ? '⚙️' : '📄'}
+                  </div>
+                  <div style={{ fontWeight: 600, fontSize: '13px', marginBottom: '2px' }}>
+                    {isParsing ? 'Extracting Resume...' : 'Click or Drag PDF Resume here'}
+                  </div>
+                  <div style={{ fontSize: '11px', color: 'var(--muted)' }}>
+                    {parseMessage || 'Supports .pdf format · 100% Zero-Cloud'}
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -245,7 +331,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               <button
                 type="button"
                 className="onboarding-subtle-link"
-                onClick={() => setStep(2)}
+                onClick={() => {
+                  setRoute('manual');
+                  setStep(2);
+                }}
               >
                 Skip upload & enter manually →
               </button>
@@ -254,7 +343,28 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         )}
 
         {/* STEP 2: VERIFY POWER PROFILE */}
-        {step === 2 && (
+        {step === 2 && subView === 'ai' && (
+          <div className="onboarding-step-body stack" style={{ gap: '10px' }}>
+            <button
+              type="button"
+              className="onboarding-subtle-link"
+              style={{ alignSelf: 'flex-start' }}
+              onClick={() => setSubView('choices')}
+            >
+              ← Back to verify
+            </button>
+            <AiImportCard
+              variant="onboarding"
+              onApply={async (parsed) => {
+                await applyParsedToOnboarding(parsed);
+                setRoute('ai');
+                setSubView('choices');
+              }}
+            />
+          </div>
+        )}
+
+        {step === 2 && subView === 'choices' && (
           <div className="onboarding-step-body">
             <div className="onboarding-title-group">
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
@@ -337,6 +447,22 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 </div>
               </div>
             </div>
+
+            {route !== 'ai' && !boostSkipped && (
+              <div className="glass card row sp" style={{ padding: '10px 12px', marginTop: '8px', flexWrap: 'wrap', gap: '8px' }}>
+                <span style={{ fontSize: '12px', fontWeight: 600 }}>
+                  Want to fill education, experience &amp; projects in 2 minutes?
+                </span>
+                <div className="row" style={{ gap: '6px' }}>
+                  <Button size="sm" onClick={() => setSubView('ai')}>
+                    Boost with AI (free)
+                  </Button>
+                  <Button size="sm" variant="soft" onClick={() => setBoostSkipped(true)}>
+                    Maybe later
+                  </Button>
+                </div>
+              </div>
+            )}
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '14px' }}>
               <button

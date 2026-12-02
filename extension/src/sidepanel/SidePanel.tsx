@@ -1236,6 +1236,39 @@ export const SidePanel: React.FC = () => {
                 </div>
                 <Pill variant="i">{fields.length} detected</Pill>
               </div>
+              {(() => {
+                const relevantMissing = fields.filter(
+                  (f) =>
+                    (f.status === 'UNMATCHED' || f.status === 'NEEDS_REVIEW') &&
+                    /education|degree|university|college|school|gpa|cgpa|experience|company|employer|role|title|project/i.test(
+                      `${f.label || ''} ${f.fieldType || ''}`
+                    )
+                );
+                if (relevantMissing.length === 0 || (educationList.length > 0 && experienceList.length > 0)) {
+                  return null;
+                }
+                return (
+                  <div className="glass card stack" style={{ gap: '6px', padding: '10px 12px', fontSize: '12px' }}>
+                    <span>
+                      {relevantMissing.length} questions on this form need your education, experience or projects. Fill them in 2 minutes with AI.
+                    </span>
+                    <div className="row" style={{ gap: '6px' }}>
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          const url =
+                            typeof chrome !== 'undefined' && chrome.runtime?.getURL
+                              ? chrome.runtime.getURL('options.html#import')
+                              : 'options.html#import';
+                          window.open(url, '_blank', 'noopener,noreferrer');
+                        }}
+                      >
+                        Boost with AI
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })()}
               {fields.length > 0 && (
                 <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                   <Pill variant="m">{matchedCount} matched</Pill>

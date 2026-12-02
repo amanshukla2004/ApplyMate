@@ -31,6 +31,8 @@ import { JobExtractorService } from '../services/savedJob/jobExtractorService';
 import { storageService } from '../services/storage/storageService';
 import { chromeStorageClient } from '../services/storage/chromeStorage';
 import { PDFParserService } from '../services/pdf/pdfParserService';
+import { ParsedResumeData } from '../services/pdf/resumeParserService';
+import { AiImportCard } from '../components/import/AiImportCard';
 import { ResumeParserService } from '../services/pdf/resumeParserService';
 
 import {
@@ -53,6 +55,7 @@ import { SavedJobRecord } from '../types/savedJob';
 
 type SectionId =
   | 'overview'
+  | 'import'
   | 'personal'
   | 'address'
   | 'links'
@@ -182,10 +185,12 @@ export const Options: React.FC = () => {
   useEffect(() => {
     loadData();
     const hash = window.location.hash.replace('#', '');
-    if (hash === 'saved-jobs') {
-      setActiveSection('saved-jobs');
-      return;
-    }
+    if (hash === 'import') setActiveSection('import');
+    if (hash === 'saved-jobs') setActiveSection('saved-jobs');
+    window.addEventListener('hashchange', () => {
+      if (window.location.hash === '#import') setActiveSection('import');
+      if (window.location.hash === '#saved-jobs') setActiveSection('saved-jobs');
+    });
     if (typeof chrome !== 'undefined' && chrome.storage?.local) {
       chrome.storage.local.get(['applymate_initial_tab'], (res) => {
         if (!chrome.runtime?.lastError && res?.applymate_initial_tab === 'saved-jobs') {
@@ -602,6 +607,7 @@ export const Options: React.FC = () => {
               <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--cat-profile)', display: 'inline-block' }}></span>
               Profile
             </h3>
+            {renderNavButton('import', 'Import with AI')}
             {renderNavButton('personal', 'Personal details')}
             {renderNavButton('address', 'Address')}
             {renderNavButton('links', 'Links')}
@@ -719,6 +725,67 @@ export const Options: React.FC = () => {
                 onNavigate={(sec) => setActiveSection(sec as SectionId)}
                 onUploadResume={handleDirectResumeUpload}
               />
+            )}
+
+            {activeSection === 'import' && (
+              <div className="stack" style={{ gap: '16px' }}>
+                <AiImportCard
+                  variant="full"
+                  onOpenVault={() => setActiveSection('vault')}
+                  onSkipManual={() => setActiveSection('personal')}
+                  onApply={async (data: ParsedResumeData) => {
+                    if (data.personal || data.address || data.links) {
+                      await profileService.updateProfile({
+                        personal: data.personal as any,
+                        address: data.address as any,
+                        links: data.links as any,
+                      });
+                    }
+                    if (data.education && data.education.length > 0) {
+                      await upsertParsedEducation(data.education);
+                    }
+                    for (const exp of data.experience) {
+                      await profileService.saveExperience(exp);
+                    }
+                    if (data.projects && data.projects.length > 0) {
+                      for (const proj of data.projects) {
+                        await projectService.saveProject(proj);
+                      }
+                    }
+                    for (const sk of data.skills) {
+                      await profileService.saveSkill(sk);
+                    }
+                    if (data.certificates && data.certificates.length > 0) {
+                      setCertificateList((prev) => {
+                        const next = [...prev, ...data.certificates!];
+                        if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+                          chrome.storage.local.set({ applymate_certificates: next });
+                        }
+                        return next;
+                      });
+                    }
+                    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+                      chrome.storage.local.set({ happlied_ai_import_used: true });
+                    }
+                    if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+                      chrome.runtime.sendMessage({ type: 'PROFILE_UPDATED' }).catch(() => {});
+                    }
+                    await loadData();
+                    showToast('✨ Profile updated from AI chat!');
+                  }}
+                />
+                <div className="glass card row sp" style={{ padding: '14px 16px', flexWrap: 'wrap', gap: '10px' }}>
+                  <div>
+                    <strong style={{ fontSize: '14px' }}>Prefer not to use a chat?</strong>
+                    <p className="hint" style={{ fontSize: '12px', margin: '2px 0 0' }}>
+                      Upload your PDF here. Basics only, stays on your device.
+                    </p>
+                  </div>
+                  <button type="button" className="btn btn-soft btn-sm" onClick={() => setActiveSection('vault')}>
+                    Upload PDF (basics only)
+                  </button>
+                </div>
+              </div>
             )}
 
             {activeSection === 'personal' && profile && (
