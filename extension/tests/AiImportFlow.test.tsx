@@ -18,11 +18,13 @@ describe('AiImportCard & AI Chat Import Flow', () => {
 
     render(<AiImportCard onApply={vi.fn()} />);
 
-    const btn = screen.getByRole('button', { name: /Copy prompt & open ChatGPT/i });
-    fireEvent.click(btn);
+    fireEvent.click(screen.getByRole('button', { name: /^Copy prompt$/i }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(buildResumePrompt()));
+
+    const openBtn = await screen.findByRole('button', { name: /Copy prompt & open ChatGPT/i });
+    fireEvent.click(openBtn);
 
     await waitFor(() => {
-      expect(writeText).toHaveBeenCalledWith(buildResumePrompt());
       expect(openSpy).toHaveBeenCalledWith('https://chatgpt.com', '_blank', 'noopener,noreferrer');
     });
 
@@ -36,7 +38,7 @@ describe('AiImportCard & AI Chat Import Flow', () => {
     vi.spyOn(window, 'open').mockImplementation(() => null);
 
     render(<AiImportCard onApply={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Copy prompt & open ChatGPT/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Copy prompt$/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/Clipboard was blocked/i)).toBeTruthy();

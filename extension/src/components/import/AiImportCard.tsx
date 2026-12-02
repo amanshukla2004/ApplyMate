@@ -201,9 +201,10 @@ export const AiImportCard: React.FC<AiImportCardProps> = ({
   onDraftChange,
 }) => {
   const [provider, setProvider] = useState<AiProviderId>('chatgpt');
-  const [activeStep, setActiveStep] = useState<1 | 2 | 3>(1);
+  const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4>(1);
   const [step1Done, setStep1Done] = useState(false);
   const [step2Done, setStep2Done] = useState(false);
+  const [step3Done, setStep3Done] = useState(false);
   const [copiedMsg, setCopiedMsg] = useState<string | null>(null);
   const [clipboardFailed, setClipboardFailed] = useState(false);
   const [welcomeBack, setWelcomeBack] = useState(false);
@@ -250,7 +251,8 @@ export const AiImportCard: React.FC<AiImportCardProps> = ({
             setParseState(analyzed);
             setStep1Done(true);
             setStep2Done(true);
-            setActiveStep(3);
+            setStep3Done(true);
+            setActiveStep(4);
             if (analyzed.status === 'valid') setShowRawEditor(false);
           }
         });
@@ -260,19 +262,19 @@ export const AiImportCard: React.FC<AiImportCardProps> = ({
     }
   }, [initialDraft]);
 
-  // Tab-return auto-advance: when user returns after Step 1 with no paste yet
+  // Tab-return auto-advance: when user returns after opening chat with no paste yet
   useEffect(() => {
     const onVisibility = () => {
-      if (document.visibilityState === 'visible' && step1Done && !step2Done && !rawPaste.trim()) {
-        setStep2Done(true);
-        setActiveStep(3);
+      if (document.visibilityState === 'visible' && (step1Done || step2Done) && !step3Done && !rawPaste.trim()) {
+        setStep3Done(true);
+        setActiveStep(4);
         setWelcomeBack(true);
         setTimeout(() => pasteRef.current?.focus(), 60);
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [step1Done, step2Done, rawPaste]);
+  }, [step1Done, step2Done, step3Done, rawPaste]);
 
   const persistDraft = (val: string) => {
     onDraftChange?.(val);
@@ -310,7 +312,8 @@ export const AiImportCard: React.FC<AiImportCardProps> = ({
     }
 
     setStep1Done(true);
-    setActiveStep(2);
+    setStep2Done(true);
+    setActiveStep(3);
 
     const url = PROVIDERS[target].url;
     if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
@@ -439,7 +442,7 @@ export const AiImportCard: React.FC<AiImportCardProps> = ({
         </p>
       </div>
 
-      {/* STEP 1 */}
+      {/* STEP 1: Copy the prompt */}
       <div
         className="card stack"
         style={{
@@ -452,7 +455,7 @@ export const AiImportCard: React.FC<AiImportCardProps> = ({
         <div className="row sp" style={{ cursor: 'pointer' }} onClick={() => setActiveStep(1)}>
           <div className="row" style={{ gap: '8px' }}>
             <span className="pill" style={{ fontWeight: 700 }}>{step1Done ? '✓ 1' : '1'}</span>
-            <strong style={{ fontSize: '14px' }}>Open your AI chat</strong>
+            <strong style={{ fontSize: '14px' }}>Copy the prompt</strong>
           </div>
           <span className="hint" style={{ fontSize: '11px' }}>~5 sec</span>
         </div>
@@ -460,21 +463,24 @@ export const AiImportCard: React.FC<AiImportCardProps> = ({
         {(activeStep === 1 || !step1Done || clipboardFailed) && (
           <div className="stack" style={{ gap: '8px' }}>
             <div className="row" style={{ flexWrap: 'wrap', gap: '8px' }}>
-              <Button size="sm" onClick={() => handleOpenProvider(provider)}>
-                Copy prompt &amp; open {PROVIDERS[provider].label}
+              <Button
+                size="sm"
+                onClick={async () => {
+                  await handleCopyOnly();
+                  setActiveStep(2);
+                }}
+              >
+                {copiedMsg ? 'Prompt copied ✓' : 'Copy prompt'}
               </Button>
-              {otherProviders.map((id) => (
-                <Button key={id} variant="soft" size="sm" onClick={() => handleOpenProvider(id)}>
-                  {PROVIDERS[id].label}
-                </Button>
-              ))}
+              <details>
+                <summary style={{ cursor: 'pointer', fontSize: '12px' }} className="hint">
+                  See exactly what you&apos;re copying
+                </summary>
+                <pre style={{ marginTop: '6px', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap', fontSize: '11px', opacity: 0.85 }}>
+                  {promptText}
+                </pre>
+              </details>
             </div>
-
-            {copiedMsg && (
-              <div className="pill" style={{ fontSize: '12px', width: 'fit-content' }} role="status">
-                ✓ {copiedMsg}
-              </div>
-            )}
 
             {clipboardFailed && (
               <div className="stack" style={{ gap: '4px' }}>
@@ -492,52 +498,66 @@ export const AiImportCard: React.FC<AiImportCardProps> = ({
                 />
               </div>
             )}
-
-            <div className="row" style={{ gap: '14px', flexWrap: 'wrap', fontSize: '12px' }}>
-              <button
-                type="button"
-                onClick={handleCopyOnly}
-                style={{ background: 'none', border: 'none', padding: 0, textDecoration: 'underline', cursor: 'pointer', color: 'inherit' }}
-              >
-                Copy prompt only
-              </button>
-              <details>
-                <summary style={{ cursor: 'pointer' }} className="hint">
-                  See exactly what you&apos;re copying
-                </summary>
-                <pre style={{ marginTop: '6px', maxHeight: '140px', overflowY: 'auto', whiteSpace: 'pre-wrap', fontSize: '11px', opacity: 0.85 }}>
-                  {promptText}
-                </pre>
-              </details>
-            </div>
           </div>
         )}
       </div>
 
-      {/* STEP 2 */}
+      {/* STEP 2: Open your AI chat */}
       <div
         className="card stack"
         style={{
           gap: '10px',
           padding: '12px 14px',
-          opacity: activeStep === 2 || step2Done ? 1 : 0.65,
+          opacity: activeStep === 2 || step2Done ? 1 : 0.7,
           borderColor: activeStep === 2 ? 'var(--accent, #3b2f2f)' : undefined,
         }}
       >
         <div className="row sp" style={{ cursor: 'pointer' }} onClick={() => setActiveStep(2)}>
           <div className="row" style={{ gap: '8px' }}>
             <span className="pill" style={{ fontWeight: 700 }}>{step2Done ? '✓ 2' : '2'}</span>
-            <strong style={{ fontSize: '14px' }}>In the chat, attach your resume and send</strong>
+            <strong style={{ fontSize: '14px' }}>Open your AI chat</strong>
+          </div>
+          <span className="hint" style={{ fontSize: '11px' }}>ChatGPT, Claude or Gemini</span>
+        </div>
+
+        {activeStep === 2 && (
+          <div className="row" style={{ flexWrap: 'wrap', gap: '8px' }}>
+            <Button size="sm" onClick={() => handleOpenProvider(provider)}>
+              Copy prompt &amp; open {PROVIDERS[provider].label}
+            </Button>
+            {otherProviders.map((id) => (
+              <Button key={id} variant="soft" size="sm" onClick={() => handleOpenProvider(id)}>
+                {PROVIDERS[id].label}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* STEP 3: Attach the resume in the chat */}
+      <div
+        className="card stack"
+        style={{
+          gap: '10px',
+          padding: '12px 14px',
+          opacity: activeStep === 3 || step3Done ? 1 : 0.65,
+          borderColor: activeStep === 3 ? 'var(--accent, #3b2f2f)' : undefined,
+        }}
+      >
+        <div className="row sp" style={{ cursor: 'pointer' }} onClick={() => setActiveStep(3)}>
+          <div className="row" style={{ gap: '8px' }}>
+            <span className="pill" style={{ fontWeight: 700 }}>{step3Done ? '✓ 3' : '3'}</span>
+            <strong style={{ fontSize: '14px' }}>Attach the resume in the chat</strong>
           </div>
           <span className="hint" style={{ fontSize: '11px' }}>~1 min</span>
         </div>
 
-        {activeStep === 2 && (
+        {activeStep === 3 && (
           <div className="stack" style={{ gap: '8px' }}>
             <ol style={{ margin: 0, paddingLeft: '20px', fontSize: '13px', display: 'grid', gap: '4px' }}>
               <li>Click the attach button (<strong>+</strong> or paperclip) and upload your resume PDF.</li>
               <li>Paste the prompt (<strong>{pasteShortcut}</strong>).</li>
-              <li>Press <strong>Send</strong> and wait for the reply.</li>
+              <li>Press <strong>Send</strong> and wait for the JSON reply.</li>
             </ol>
 
             <div
@@ -552,28 +572,19 @@ export const AiImportCard: React.FC<AiImportCardProps> = ({
             </div>
 
             <div className="row sp" style={{ flexWrap: 'wrap', gap: '8px' }}>
-              <div className="row" style={{ gap: '12px', fontSize: '12px' }}>
-                <details>
-                  <summary style={{ cursor: 'pointer' }} className="hint">Trouble?</summary>
-                  <ul style={{ margin: '6px 0 0', paddingLeft: '18px', fontSize: '12px' }}>
-                    <li>Can&apos;t attach PDFs? Paste your resume text above the prompt instead.</li>
-                    <li>Chat asks questions? Reply: <code>Just return the JSON</code>.</li>
-                  </ul>
-                </details>
-                <details>
-                  <summary style={{ cursor: 'pointer' }} className="hint">What will the chat reply look like?</summary>
-                  <div style={{ marginTop: '6px', fontSize: '11px' }}>
-                    <code>{'```json\n{ "schemaVersion": 1, "personal": { ... } }\n```'}</code>
-                    <p className="hint" style={{ marginTop: '4px' }}>It looks technical, that&apos;s fine. You&apos;ll just copy it.</p>
-                  </div>
-                </details>
-              </div>
+              <details>
+                <summary style={{ cursor: 'pointer', fontSize: '12px' }} className="hint">Trouble?</summary>
+                <ul style={{ margin: '6px 0 0', paddingLeft: '18px', fontSize: '12px' }}>
+                  <li>Can&apos;t attach PDFs? Paste your resume text above the prompt instead.</li>
+                  <li>Chat asks questions? Reply: <code>Just return the JSON</code>.</li>
+                </ul>
+              </details>
               <Button
                 size="sm"
                 variant="soft"
                 onClick={() => {
-                  setStep2Done(true);
-                  setActiveStep(3);
+                  setStep3Done(true);
+                  setActiveStep(4);
                   setTimeout(() => pasteRef.current?.focus(), 50);
                 }}
               >
@@ -584,25 +595,25 @@ export const AiImportCard: React.FC<AiImportCardProps> = ({
         )}
       </div>
 
-      {/* STEP 3 */}
+      {/* STEP 4: Paste the reply from the chat */}
       <div
         className="card stack"
         style={{
           gap: '10px',
           padding: '12px 14px',
-          opacity: activeStep === 3 || parseState.status === 'valid' ? 1 : 0.65,
-          borderColor: activeStep === 3 ? 'var(--accent, #3b2f2f)' : undefined,
+          opacity: activeStep === 4 || parseState.status === 'valid' ? 1 : 0.65,
+          borderColor: activeStep === 4 ? 'var(--accent, #3b2f2f)' : undefined,
         }}
       >
-        <div className="row sp" style={{ cursor: 'pointer' }} onClick={() => setActiveStep(3)}>
+        <div className="row sp" style={{ cursor: 'pointer' }} onClick={() => setActiveStep(4)}>
           <div className="row" style={{ gap: '8px' }}>
-            <span className="pill" style={{ fontWeight: 700 }}>{parseState.status === 'valid' ? '✓ 3' : '3'}</span>
+            <span className="pill" style={{ fontWeight: 700 }}>{parseState.status === 'valid' ? '✓ 4' : '4'}</span>
             <strong style={{ fontSize: '14px' }}>Paste the reply from the chat</strong>
           </div>
           <span className="hint" style={{ fontSize: '11px' }}>~30 sec</span>
         </div>
 
-        {(activeStep === 3 || parseState.status === 'valid') && (
+        {(activeStep === 4 || parseState.status === 'valid') && (
           <div className="stack" style={{ gap: '8px' }}>
             <p className="hint" style={{ fontSize: '12px', margin: 0 }}>
               {welcomeBack

@@ -19,6 +19,7 @@ export function buildResumePrompt(_options: { mode?: 'full' } = {}): string {
   return `You are a resume parser. I will attach my resume. It can be from any profession (tech, healthcare, finance, design, teaching, sales, and so on). Extract the data and reply with ONLY one valid JSON object that follows the schema below, inside a single JSON code block. Write nothing before or after the code block.
 
 General rules:
+- If no resume file or resume text is attached/provided yet, do NOT output JSON or guess anything. Reply only: "Please attach your resume PDF (or paste your resume text) and send it again."
 - Never invent or guess. Copy information from the resume. If something is not in the resume, use "" for text, [] for lists and false for true/false fields.
 - Keep entries in the same order as the resume.
 - Plain text only. No markdown, no bullet symbols. Where a field holds several points (description, achievements, detailedDescription), separate them with a newline written as \\n inside the JSON string.
