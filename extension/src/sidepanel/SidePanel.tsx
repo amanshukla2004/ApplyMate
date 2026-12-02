@@ -266,6 +266,25 @@ export const SidePanel: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    if (typeof chrome === 'undefined' || !chrome.tabs?.onUpdated) return;
+    let timer: number | null = null;
+    const onTabUpdated = (_tabId: number, changeInfo: chrome.tabs.TabChangeInfo, tab: chrome.tabs.Tab) => {
+      if (!tab.active) return;
+      if (changeInfo.status === 'complete' || changeInfo.url) {
+        if (timer) window.clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          handleScanForm();
+        }, 450);
+      }
+    };
+    chrome.tabs.onUpdated.addListener(onTabUpdated);
+    return () => {
+      if (timer) window.clearTimeout(timer);
+      chrome.tabs.onUpdated.removeListener(onTabUpdated);
+    };
+  }, []);
+
   const handleScanForm = async (
     customProfile?: UserProfile,
     customEdu?: EducationRecord[],
@@ -1629,23 +1648,15 @@ export const SidePanel: React.FC = () => {
                   )}
 
                   {fieldValues[field.id] && (
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '2px' }}>
-                      <button
-                        type="button"
-                        style={{
-                          background: 'transparent',
-                          border: 0,
-                          fontSize: '11.5px',
-                          color: savedToBankId === field.id ? 'var(--m-t)' : 'var(--muted)',
-                          cursor: 'pointer',
-                          padding: '2px 4px',
-                          fontWeight: 600,
-                        }}
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '6px', marginTop: '4px' }}>
+                      <Button
+                        variant={savedToBankId === field.id ? 'soft' : 'primary'}
+                        size="sm"
                         onClick={() => handleSaveToBank(field)}
-                        title="Save this question and answer into your permanent Answer Bank"
+                        title="Save or update this question and answer in your permanent Answer Bank"
                       >
-                        {savedToBankId === field.id ? '✓ Saved to Answer Bank' : '+ Save to Bank'}
-                      </button>
+                        {savedToBankId === field.id ? '✓ Saved (Click to Update)' : '+ Save to Answer Bank'}
+                      </Button>
                     </div>
                   )}
                 </div>

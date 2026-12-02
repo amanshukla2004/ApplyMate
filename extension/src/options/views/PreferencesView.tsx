@@ -16,11 +16,19 @@ export const PreferencesView: React.FC<PreferencesViewProps> = ({ preferences, o
   const [titlesInput, setTitlesInput] = useState((preferences.preferredTitles || []).join(', '));
 
   useEffect(() => {
-    setLocationsInput((preferences.preferredLocations || []).join(', '));
+    const incoming = (preferences.preferredLocations || []).join(', ');
+    setLocationsInput((prev) => {
+      const prevParsed = prev.split(',').map((s) => s.trim()).filter(Boolean).join(', ');
+      return prevParsed === incoming ? prev : incoming;
+    });
   }, [preferences.preferredLocations]);
 
   useEffect(() => {
-    setTitlesInput((preferences.preferredTitles || []).join(', '));
+    const incoming = (preferences.preferredTitles || []).join(', ');
+    setTitlesInput((prev) => {
+      const prevParsed = prev.split(',').map((s) => s.trim()).filter(Boolean).join(', ');
+      return prevParsed === incoming ? prev : incoming;
+    });
   }, [preferences.preferredTitles]);
   return (
     <div className="view" id="v-prefs">
