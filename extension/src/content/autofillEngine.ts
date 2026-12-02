@@ -136,14 +136,20 @@ export class AutofillEngine {
 
   private fillSelect(select: HTMLSelectElement, targetValue: string): void {
     const normTarget = targetValue.toLowerCase().trim();
+    const normTargetNoDot = normTarget.replace(/\./g, '');
     let matchedIndex = -1;
 
+    // Pass 1: Exact match (or dot-insensitive salutation match) across all options
     for (let i = 0; i < select.options.length; i++) {
       const opt = select.options[i];
       const optVal = opt.value.toLowerCase().trim();
       const optText = opt.text.toLowerCase().trim();
 
-      if (optVal === normTarget || optText === normTarget) {
+      if (
+        optVal === normTarget ||
+        optText === normTarget ||
+        (normTargetNoDot && (optVal.replace(/\./g, '') === normTargetNoDot || optText.replace(/\./g, '') === normTargetNoDot))
+      ) {
         matchedIndex = i;
         break;
       }
@@ -155,25 +161,37 @@ export class AutofillEngine {
         matchedIndex = i;
         break;
       }
-      // Month numeric to name mapping (e.g. 06 / 6 <-> june)
-      const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-      const targetNum = parseInt(normTarget, 10);
-      if (!isNaN(targetNum) && targetNum >= 1 && targetNum <= 12) {
-        const mName = months[targetNum - 1];
-        if (optText.includes(mName) || optVal === String(targetNum) || optVal === String(targetNum).padStart(2, '0')) {
+    }
+
+    // Pass 2: Month numeric mapping or word-boundary partial match
+    if (matchedIndex === -1 && normTarget) {
+      const escapedTarget = normTarget.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const wordRegex = new RegExp(`(?:^|[^a-z0-9])${escapedTarget}(?:$|[^a-z0-9])`, 'i');
+
+      for (let i = 0; i < select.options.length; i++) {
+        const opt = select.options[i];
+        const optVal = opt.value.toLowerCase().trim();
+        const optText = opt.text.toLowerCase().trim();
+
+        const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+        const targetNum = parseInt(normTarget, 10);
+        if (!isNaN(targetNum) && targetNum >= 1 && targetNum <= 12) {
+          const mName = months[targetNum - 1];
+          if (optText.includes(mName) || optVal === String(targetNum) || optVal === String(targetNum).padStart(2, '0')) {
+            matchedIndex = i;
+            break;
+          }
+        }
+        if (
+          optText &&
+          optText.length >= 3 &&
+          !optText.includes('select') &&
+          !optText.includes('choose') &&
+          (wordRegex.test(optText) || (normTarget.length >= 4 && normTarget.includes(optText)))
+        ) {
           matchedIndex = i;
           break;
         }
-      }
-      if (
-        normTarget &&
-        optText &&
-        optText.length >= 3 &&
-        !optText.includes('select') &&
-        !optText.includes('choose') &&
-        (optText.includes(normTarget) || (normTarget.length >= 4 && normTarget.includes(optText)))
-      ) {
-        if (matchedIndex === -1) matchedIndex = i;
       }
     }
 

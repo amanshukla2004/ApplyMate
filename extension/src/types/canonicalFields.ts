@@ -1,4 +1,5 @@
 export type ApplicationField =
+  | 'PREFIX'
   | 'FIRST_NAME'
   | 'LAST_NAME'
   | 'PREFERRED_NAME'
@@ -105,6 +106,14 @@ export interface CanonicalFieldDefinition {
 }
 
 export const CANONICAL_FIELDS: Record<ApplicationField, CanonicalFieldDefinition> = {
+  PREFIX: {
+    id: 'PREFIX',
+    displayLabel: 'Prefix / Salutation (Mr/Mrs/Dr)',
+    category: 'personal',
+    dataType: 'select',
+    aliases: ['prefix', 'salutation', 'honorific', 'name prefix', 'mr mrs', 'mr ms', 'title'],
+    sensitive: false,
+  },
   FIRST_NAME: {
     id: 'FIRST_NAME',
     displayLabel: 'First Name',
@@ -515,7 +524,6 @@ export const CANONICAL_FIELDS: Record<ApplicationField, CanonicalFieldDefinition
     dataType: 'text',
     aliases: [
       'job title',
-      'title',
       'position',
       'designation',
       'role title',

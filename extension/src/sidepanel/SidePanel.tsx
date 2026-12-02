@@ -454,23 +454,39 @@ export const SidePanel: React.FC = () => {
         }
       }
 
-      // Intelligent Country option mapper
+      // Intelligent Country option mapper (exact match first, then word-boundary match to avoid India -> British Indian Ocean)
       if (f.canonicalField === 'COUNTRY' && f.options && f.options.length > 0 && activeProfile?.address?.country) {
         const targetCountry = activeProfile.address.country.toLowerCase().trim();
+        const escapedCountry = targetCountry.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const wordRegex = new RegExp(`(?:^|[^a-z0-9])${escapedCountry}(?:$|[^a-z0-9])`, 'i');
+        let matchedCountry: string | undefined;
+
+        // Pass 1: exact match
         for (const opt of f.options) {
           const optVal = (opt.value || '').toLowerCase().trim();
           const optText = (opt.label || '').toLowerCase().trim();
           if (!optVal && !optText) continue;
           if (optText.includes('select') || optText.includes('choose')) continue;
-          if (
-            optVal === targetCountry ||
-            optText === targetCountry ||
-            optText.includes(targetCountry) ||
-            (targetCountry.length >= 4 && optVal.length >= 4 && targetCountry.includes(optText))
-          ) {
-            val = opt.value || opt.label;
+          if (optVal === targetCountry || optText === targetCountry) {
+            matchedCountry = opt.value || opt.label;
             break;
           }
+        }
+        // Pass 2: word-boundary match
+        if (!matchedCountry) {
+          for (const opt of f.options) {
+            const optVal = (opt.value || '').toLowerCase().trim();
+            const optText = (opt.label || '').toLowerCase().trim();
+            if (!optVal && !optText) continue;
+            if (optText.includes('select') || optText.includes('choose')) continue;
+            if (wordRegex.test(optText) || wordRegex.test(optVal)) {
+              matchedCountry = opt.value || opt.label;
+              break;
+            }
+          }
+        }
+        if (matchedCountry) {
+          val = matchedCountry;
         }
       }
 
@@ -528,6 +544,9 @@ export const SidePanel: React.FC = () => {
             (opt) =>
               opt.value.toLowerCase().trim() === normVal ||
               opt.label.toLowerCase().trim() === normVal ||
+              (f.canonicalField === 'PREFIX' &&
+                (opt.label.toLowerCase().replace(/\./g, '').trim() === normVal.replace(/\./g, '') ||
+                  opt.value.toLowerCase().replace(/\./g, '').trim() === normVal.replace(/\./g, ''))) ||
               (normVal === 'yes' && (opt.value === '1' || opt.value === 'true' || opt.label.toLowerCase() === 'yes')) ||
               (normVal === 'no' && (opt.value === '0' || opt.value === 'false' || opt.label.toLowerCase() === 'no'))
           );
@@ -578,6 +597,11 @@ export const SidePanel: React.FC = () => {
   ): string => {
     if (!p) return '';
     switch (canonical) {
+      case 'PREFIX': {
+        const g = (p.personal.gender || '').toLowerCase();
+        if (g.includes('female') || g === 'f' || g.includes('woman')) return 'Ms.';
+        return 'Mr.';
+      }
       case 'FIRST_NAME':
         return p.personal.firstName || '';
       case 'LAST_NAME':

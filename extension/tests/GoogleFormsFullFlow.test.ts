@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { GoogleFormsAdapter } from '../src/adapters/google/GoogleFormsAdapter';
+import { domScanner } from '../src/content/domScanner';
+import { autofillEngine } from '../src/content/autofillEngine';
 import { aiService } from '../src/services/ai/aiService';
 import { ResumeParserService } from '../src/services/pdf/resumeParserService';
 import { UserProfile, ProjectRecord, ExperienceRecord, EducationRecord } from '../src/types/profile';
@@ -399,5 +401,40 @@ describe('Google Forms 104-Question Mapping & AI Flow', () => {
     expect(parsed.links.codeforcesUrl).toBe('https://codeforces.com/profile/rajsharma');
     expect(parsed.links.codechefUrl).toBe('https://codechef.com/users/rajsharma');
     expect(parsed.links.gfgUrl).toBe('https://www.geeksforgeeks.org/user/rajsharma');
+  });
+
+  it('maps Prefix/Salutation select to PREFIX (not JOB_TITLE) and selects India instead of British Indian Ocean Territory', async () => {
+    document.body.innerHTML = `
+      <form>
+        <label for="prefix-sel">Title</label>
+        <select id="prefix-sel" name="prefix">
+          <option value="-None-">-None-</option>
+          <option value="Mr.">Mr.</option>
+          <option value="Mrs.">Mrs.</option>
+          <option value="Ms.">Ms.</option>
+          <option value="Dr.">Dr.</option>
+        </select>
+
+        <label for="country-sel">Country</label>
+        <select id="country-sel" name="country">
+          <option value="">Select</option>
+          <option value="British Indian Ocean Territory">British Indian Ocean Territory</option>
+          <option value="India">India</option>
+          <option value="United States">United States</option>
+        </select>
+      </form>
+    `;
+
+    const fields = domScanner.scan();
+    expect(fields[0].canonicalField).toBe('PREFIX');
+    expect(fields[1].canonicalField).toBe('COUNTRY');
+
+    await autofillEngine.fillField(fields[0].id, 'Mr');
+    await autofillEngine.fillField(fields[1].id, 'India');
+
+    const prefixEl = document.getElementById('prefix-sel') as HTMLSelectElement;
+    const countryEl = document.getElementById('country-sel') as HTMLSelectElement;
+    expect(prefixEl.value).toBe('Mr.');
+    expect(countryEl.value).toBe('India');
   });
 });

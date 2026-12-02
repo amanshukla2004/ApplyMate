@@ -127,6 +127,16 @@ export class ZohoRecruitAdapter implements FormAdapter {
 
       // Refine canonical matching for Zoho Recruit portal fields
       if (
+        labelLower === 'title' ||
+        labelLower === 'prefix' ||
+        labelLower.includes('salutation') ||
+        nameLower.includes('salutation') ||
+        nameLower.includes('prefix')
+      ) {
+        f.canonicalField = 'PREFIX';
+        f.confidence = 1.0;
+        f.status = 'MATCHED';
+      } else if (
         labelLower === 'first name' ||
         labelLower.includes('first name') ||
         nameLower.includes('first_name') ||

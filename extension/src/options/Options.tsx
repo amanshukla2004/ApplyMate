@@ -255,6 +255,64 @@ export const Options: React.FC = () => {
     setTimeout(() => setToastMessage(null), 3000);
   };
 
+  const upsertParsedEducation = async (parsedEdu: EducationRecord[]) => {
+    if (!parsedEdu || parsedEdu.length === 0) return;
+    const existingEdu = await profileService.getEducation();
+
+    const detectTier = (e: EducationRecord): '10th' | '12th' | 'ug' | 'pg' => {
+      if (e.level === '10th' || e.level === '12th' || e.level === 'ug' || e.level === 'pg') {
+        return e.level;
+      }
+      const deg = (e.degree || '').toLowerCase();
+      const inst = (e.institution || '').toLowerCase();
+      if (/10th|tenth|ssc|matric|secondary/.test(deg) && !/12th|higher|senior/.test(deg)) return '10th';
+      if (/12th|twelfth|hsc|intermediate|higher secondary|\+2/.test(deg) || /12th|inter/.test(inst)) return '12th';
+      if (/master|m\.?tech|mtech|mca|mba|m\.?s\b|post\s*grad/.test(deg)) return 'pg';
+      return 'ug';
+    };
+
+    const pickVal = (parsed?: string, existing?: string): string => {
+      const p = (parsed || '').trim();
+      const ex = (existing || '').trim();
+      if (p && p !== 'N/A') return p;
+      if (ex && ex !== 'N/A') return ex;
+      return '';
+    };
+
+    // Delete any leftover edu-parsed-* records so we never accumulate duplicate entries
+    for (const e of existingEdu) {
+      if (e.id.startsWith('edu-parsed-')) {
+        await profileService.deleteEducation(e.id);
+      }
+    }
+
+    const cleanExisting = existingEdu.filter((e) => !e.id.startsWith('edu-parsed-'));
+
+    for (const edu of parsedEdu) {
+      const tier = detectTier(edu);
+      const targetId = `edu-${tier}`;
+      const existing = cleanExisting.find((e) => e.id === targetId || e.level === tier || detectTier(e) === tier);
+
+      const merged: EducationRecord = {
+        ...(existing || {}),
+        ...edu,
+        id: existing?.id || targetId,
+        level: tier,
+        institution: pickVal(edu.institution, existing?.institution),
+        degree: pickVal(edu.degree, existing?.degree),
+        branch: pickVal(edu.branch, existing?.branch),
+        startYear: pickVal(edu.startYear, existing?.startYear),
+        graduationYear: pickVal(edu.graduationYear, existing?.graduationYear),
+        cgpa: pickVal(edu.cgpa, existing?.cgpa),
+        percentage: pickVal(edu.percentage, existing?.percentage),
+        board: pickVal(edu.board, existing?.board),
+        rollNo: pickVal(edu.rollNo, existing?.rollNo),
+      };
+
+      await profileService.saveEducation(merged);
+    }
+  };
+
   const handleDirectResumeUpload = async (file: File) => {
     try {
       showToast('📄 Parsing resume locally (Zero-Cloud)...');
@@ -271,15 +329,7 @@ export const Options: React.FC = () => {
         });
       }
       if (data.education && data.education.length > 0) {
-        const existingEdu = await profileService.getEducation();
-        for (const e of existingEdu) {
-          if (e.id.startsWith('edu-parsed-')) {
-            await profileService.deleteEducation(e.id);
-          }
-        }
-        for (const edu of data.education) {
-          await profileService.saveEducation(edu);
-        }
+        await upsertParsedEducation(data.education);
       }
       for (const exp of data.experience) {
         await profileService.saveExperience(exp);
@@ -756,15 +806,7 @@ export const Options: React.FC = () => {
                       });
                     }
                     if (data.education && data.education.length > 0) {
-                      const existingEdu = await profileService.getEducation();
-                      for (const e of existingEdu) {
-                        if (e.id.startsWith('edu-parsed-')) {
-                          await profileService.deleteEducation(e.id);
-                        }
-                      }
-                      for (const edu of data.education) {
-                        await profileService.saveEducation(edu);
-                      }
+                      await upsertParsedEducation(data.education);
                     }
                     for (const exp of data.experience) {
                       await profileService.saveExperience(exp);

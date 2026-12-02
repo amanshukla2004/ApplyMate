@@ -104,7 +104,16 @@ export class DOMScanner {
       }
 
       // Check canonical match
-      const match = FieldMatcher.match(name, elementId, finalLabel, placeholder, autocomplete, ariaLabel);
+      let match = FieldMatcher.match(name, elementId, finalLabel, placeholder, autocomplete, ariaLabel);
+
+      // Override to PREFIX if select options are salutations (Mr./Mrs./Ms./Dr.)
+      if (
+        effectiveFieldType === 'select' &&
+        options &&
+        options.some((o) => /^(mr|mrs|ms|miss|dr)\.?$/i.test(o.label.trim()))
+      ) {
+        match = { canonicalField: 'PREFIX', confidence: 1.0 };
+      }
 
       let status: FieldStatus = 'UNMATCHED';
       if (match.canonicalField) {
