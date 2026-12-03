@@ -16,11 +16,14 @@ import { answerService } from '../services/answerService';
 import { savedJobRepository } from '../services/savedJob/savedJobRepository';
 import { JobExtractorService } from '../services/savedJob/jobExtractorService';
 import { UserProfile, EducationRecord, ExperienceRecord, SkillItem, ProjectRecord, SavedAnswer } from '../types/profile';
+import { ProfileMeta, DEFAULT_PROFILE_ID } from '../services/profileService';
 import { SavedJobRecord } from '../types/savedJob';
 
 export const Popup: React.FC = () => {
   const { isDarkMode, toggleTheme } = useTheme();
   const [readiness, setReadiness] = useState<number>(0);
+  const [profilesMeta, setProfilesMeta] = useState<ProfileMeta[]>([]);
+  const [activeProfileId, setActiveProfileId] = useState<string>(DEFAULT_PROFILE_ID);
   const [activeTabTitle, setActiveTabTitle] = useState<string>('Job Application');
   const [activeTabUrl, setActiveTabUrl] = useState<string>('');
   const [detectedCount, setDetectedCount] = useState<number>(0);
@@ -90,6 +93,8 @@ export const Popup: React.FC = () => {
           certCount
         );
         setReadiness(score);
+        setProfilesMeta(await profileService.listProfiles());
+        setActiveProfileId(await profileService.getActiveProfileId());
         setProfilePayload({
           profile,
           edu: education,
@@ -493,6 +498,28 @@ export const Popup: React.FC = () => {
               Profile {readiness}%
             </span>
           </div>
+          {profilesMeta.length > 0 && (
+            <select
+              aria-label="Active profile"
+              className="input"
+              style={{ fontSize: '11px', padding: '3px 6px', width: 'auto', maxWidth: '110px' }}
+              value={activeProfileId}
+              onChange={async (e) => {
+                const id = e.target.value;
+                await profileService.setActiveProfileId(id);
+                setActiveProfileId(id);
+                if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+                  chrome.runtime.sendMessage({ type: 'PROFILE_UPDATED' }).catch(() => {});
+                }
+              }}
+            >
+              {profilesMeta.map((pm) => (
+                <option key={pm.id} value={pm.id}>
+                  {pm.name}
+                </option>
+              ))}
+            </select>
+          )}
 
           {/* Dashboard Button (replaces settings) */}
           <button

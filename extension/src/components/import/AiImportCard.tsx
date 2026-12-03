@@ -36,6 +36,8 @@ export interface AiImportCardProps {
   onOpenVault?: () => void;
   initialDraft?: string;
   onDraftChange?: (draft: string) => void;
+  activeProfileName?: string;
+  onCreateProfile?: (name: string) => Promise<void>;
 }
 
 export function mapResumeImportToParsedData(data: ResumeImport): ParsedResumeData {
@@ -206,6 +208,8 @@ export const AiImportCard: React.FC<AiImportCardProps> = ({
   onOpenVault,
   initialDraft = '',
   onDraftChange,
+  activeProfileName = 'Default Profile',
+  onCreateProfile,
 }) => {
   const [provider, setProvider] = useState<AiProviderId>('chatgpt');
   const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4>(1);
@@ -230,6 +234,8 @@ export const AiImportCard: React.FC<AiImportCardProps> = ({
   });
   const [isApplying, setIsApplying] = useState(false);
   const [appliedSuccess, setAppliedSuccess] = useState(false);
+  const [targetMode, setTargetMode] = useState<'current' | 'new'>('current');
+  const [newProfileName, setNewProfileName] = useState('');
 
   const pasteRef = useRef<HTMLTextAreaElement>(null);
   const fallbackBoxRef = useRef<HTMLTextAreaElement>(null);
@@ -396,6 +402,9 @@ export const AiImportCard: React.FC<AiImportCardProps> = ({
         skills: selectedSections.skills ? d.skills : [],
         certificates: selectedSections.certificates ? d.certificates : [],
       });
+      if (targetMode === 'new' && onCreateProfile && newProfileName.trim()) {
+        await onCreateProfile(newProfileName.trim());
+      }
       await onApply(mapped);
       persistDraft('');
       setAppliedSuccess(true);
@@ -732,6 +741,38 @@ export const AiImportCard: React.FC<AiImportCardProps> = ({
       {showReview && parseState.status === 'valid' && (
         <div className="card stack" style={{ gap: '10px', padding: '12px 14px' }}>
           <strong style={{ fontSize: '14px' }}>Review before saving</strong>
+          {onCreateProfile && (
+            <div className="stack" style={{ gap: '6px', padding: '8px 10px', borderRadius: '8px', background: 'rgba(0,0,0,0.03)', fontSize: '12px' }}>
+              <div className="row" style={{ gap: '12px', flexWrap: 'wrap' }}>
+                <label className="row" style={{ gap: '6px', cursor: 'pointer' }}>
+                  <input
+                    type="radio"
+                    name="ai-import-target"
+                    checked={targetMode === 'current'}
+                    onChange={() => setTargetMode('current')}
+                  />
+                  <span>Update &ldquo;{activeProfileName}&rdquo;</span>
+                </label>
+                <label className="row" style={{ gap: '6px', cursor: 'pointer' }}>
+                  <input
+                    type="radio"
+                    name="ai-import-target"
+                    checked={targetMode === 'new'}
+                    onChange={() => setTargetMode('new')}
+                  />
+                  <span>Create new profile</span>
+                </label>
+              </div>
+              {targetMode === 'new' && (
+                <input
+                  className="input"
+                  placeholder="New profile name (e.g. Backend Spring Boot)"
+                  value={newProfileName}
+                  onChange={(e) => setNewProfileName(e.target.value)}
+                />
+              )}
+            </div>
+          )}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '6px', fontSize: '12px' }}>
             {(
               [

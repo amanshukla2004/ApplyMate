@@ -627,6 +627,29 @@ export const Options: React.FC = () => {
               <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--cat-profile)', display: 'inline-block' }}></span>
               Profile
             </h3>
+            {profilesMeta.length > 0 && (
+              <select
+                aria-label="Active profile"
+                className="input"
+                style={{ fontSize: '12px', padding: '6px 8px', marginBottom: '4px' }}
+                value={activeProfileId}
+                onChange={async (e) => {
+                  const id = e.target.value;
+                  await profileService.setActiveProfileId(id);
+                  await loadData();
+                  if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+                    chrome.runtime.sendMessage({ type: 'PROFILE_UPDATED' }).catch(() => {});
+                  }
+                  showToast('Switched active profile!');
+                }}
+              >
+                {profilesMeta.map((pm) => (
+                  <option key={pm.id} value={pm.id}>
+                    {pm.name}
+                  </option>
+                ))}
+              </select>
+            )}
             {renderNavButton('profiles', 'Profiles')}
             {renderNavButton('import', 'Import with AI')}
             {renderNavButton('personal', 'Personal details')}
@@ -789,6 +812,13 @@ export const Options: React.FC = () => {
               <div className="stack" style={{ gap: '16px' }}>
                 <AiImportCard
                   variant="full"
+                  activeProfileName={profilesMeta.find((pm) => pm.id === activeProfileId)?.name || 'Default Profile'}
+                  onCreateProfile={async (name) => {
+                    const created = await profileService.createProfile(name);
+                    await profileService.setActiveProfileId(created.id);
+                    setActiveProfileId(created.id);
+                    setProfilesMeta(await profileService.listProfiles());
+                  }}
                   onOpenVault={() => setActiveSection('vault')}
                   onSkipManual={() => setActiveSection('personal')}
                   onApply={async (data: ParsedResumeData) => {
