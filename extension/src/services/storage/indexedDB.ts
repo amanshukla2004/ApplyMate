@@ -1,3 +1,9 @@
+/**
+ * indexedDBClient — Low-level IndexedDB wrapper managing `JobMateDB` stores
+ * (profiles, education, experience, skills, resumes, projects, answers, applications, savedJobs).
+ * Connects with: `profileService.ts`, `projectService.ts`, `resumeService.ts`,
+ * `answerService.ts`, `applicationService.ts`, `savedJobRepository.ts`, and `storageService.ts`.
+ */
 const DB_NAME = 'JobMateDB';
 const DB_VERSION = 2;
 

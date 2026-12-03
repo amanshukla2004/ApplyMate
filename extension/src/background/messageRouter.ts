@@ -1,3 +1,8 @@
+/**
+ * MessageRouter — Routes runtime messages between content scripts, SidePanel,
+ * Options, and background services (profile, answers, saved jobs, AI drafting).
+ * Connects with: `serviceWorker.ts`, `tabManager.ts`, `profileService.ts`, and `savedJobRepository.ts`.
+ */
 import { TabManager } from './tabManager';
 import { ExtensionMessage } from '../types/messaging';
 import { profileService } from '../services/profileService';

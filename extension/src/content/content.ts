@@ -1,5 +1,11 @@
 import { adapterRegistry } from '../adapters/adapterRegistry';
 import { ExtensionMessage } from '../types/messaging';
+/**
+ * content — Content script injected into job application pages; manages the Shadow DOM
+ * floating widget, DOM scanning, field matching, and autofill execution.
+ * Connects with: `domScanner.ts`, `fieldMatcher.ts`, `autofillEngine.ts`,
+ * `adapters/adapterRegistry.ts`, `background/messageRouter.ts`, and `SidePanel.tsx`.
+ */
 import { domScanner } from './domScanner';
 import { DANCING_SCRIPT_BASE64 } from './dancingScriptBase64';
 import { aiService } from '../services/ai/aiService';

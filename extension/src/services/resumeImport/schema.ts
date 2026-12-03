@@ -1,3 +1,9 @@
+/**
+ * ResumeImportSchema — Lenient-input, strict-output Zod v1 schema that normalizes
+ * AI-chat-returned resume JSON into typed profile, education, experience, project,
+ * skill, and certificate records while stripping sensitive/unknown keys.
+ * Connects with: `prompts/resumeImportPrompt.ts` and `components/import/AiImportCard.tsx`.
+ */
 import { z } from 'zod';
 
 /**
@@ -455,6 +461,7 @@ export const ResumeImportObject = z.object({
   projects: arr(ProjectBase, 20),
   skills: arr(Skill, 200),
   certificates: arr(CertificateBase, 30),
+  achievements: z.array(line(300)).max(20).optional().default([]),
 });
 
 /* ---- link routing: put every URL in the slot its domain belongs to ---- */
@@ -540,6 +547,7 @@ function finalize(d: z.output<typeof ResumeImportObject>) {
     projects: d.projects.filter((p) => p.name),
     skills,
     certificates: d.certificates.filter((c) => c.name),
+    achievements: d.achievements.filter(Boolean),
   };
 }
 
@@ -607,4 +615,5 @@ export const RESUME_IMPORT_TEMPLATE = {
   ],
   skills: [{ name: '', category: '' }],
   certificates: [{ name: '', issuer: '', issueDate: '', credentialId: '', credentialUrl: '' }],
+  achievements: [] as string[],
 };

@@ -1,3 +1,8 @@
+/**
+ * resumeImportPrompt — Builds the AI chat prompt for "Import with AI" from
+ * `RESUME_IMPORT_TEMPLATE` so prompt instructions and Zod schema stay in sync.
+ * Connects with: `services/resumeImport/schema.ts` and `components/import/AiImportCard.tsx`.
+ */
 import {
   EDUCATION_LEVELS,
   EMPLOYMENT_TYPES,
@@ -61,6 +66,16 @@ Skills:
 
 Certificates:
 - Include certificates, licences and professional registrations.
+
+Achievements:
+- Put standalone honors, awards, hackathon wins, or competitive programming ranks (not tied to a single job/project) in the top-level "achievements" list as short plain-text strings. [] if none.
+
+Hyperlinks:
+- The resume text may be followed by a block titled "HYPERLINKS FOUND IN PDF". Each line has the visible label, the real URL, and the resume line the link sits on. These URLs are part of the resume, so use them.
+- Fill linkedInUrl, githubUrl, portfolioUrl, leetcodeUrl and codeforcesUrl by matching the URL domain (linkedin.com, github.com/<username> with no repo name, leetcode.com, codeforces.com). Put every other profile link in otherLinks.
+- For project links, use the "line" text to find the project the link belongs to (the line starts with the project name). A github.com URL with a repo path goes in that project's githubUrl. A demo, live, or deployed-site URL goes in that project's liveUrl.
+- Ignore mailto: and tel: links.
+- Copy URLs exactly as given. Never shorten, fix, or invent a URL. If the block has no matching link, use "".
 
 Links:
 - Put LinkedIn, GitHub, portfolio, LeetCode and Codeforces in their own fields. Put every other link (CodeChef, GeeksforGeeks, HackerRank, Behance, Dribbble, Medium, Kaggle, ORCID, Google Scholar and so on) in otherLinks as {"label": "...", "url": "..."}.

@@ -1,3 +1,8 @@
+/**
+ * chromeStorageClient — Wrapper around `chrome.storage.local` for extension settings
+ * (theme, AI provider/model, API keys) with localStorage fallback.
+ * Connects with: `SettingsView.tsx`, `Options.tsx`, `SidePanel.tsx`, and `aiService.ts`.
+ */
 import { AppSettings } from '../../types/profile';
 
 const DEFAULT_SETTINGS: AppSettings = {

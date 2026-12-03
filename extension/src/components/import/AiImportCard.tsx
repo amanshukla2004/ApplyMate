@@ -1,3 +1,9 @@
+/**
+ * AiImportCard — Guided 4-step UI component for "Import with AI" (Copy prompt ->
+ * Open AI chat -> Attach resume & send -> Paste JSON reply -> Review & apply).
+ * Connects with: `prompts/resumeImportPrompt.ts`, `services/resumeImport/schema.ts`,
+ * `Options.tsx`, and `OnboardingWizard.tsx`.
+ */
 import React, { useEffect, useRef, useState } from 'react';
 import {
   buildFixRequest,
@@ -96,6 +102,7 @@ export function mapResumeImportToParsedData(data: ResumeImport): ParsedResumeDat
       credentialId: c.credentialId || undefined,
       credentialUrl: c.credentialUrl || undefined,
     })),
+    achievements: data.achievements || [],
     rawTextSummary: `Imported via AI chat (${data.experience.length} exp, ${data.education.length} edu, ${data.projects.length} proj, ${data.skills.length} skills)`,
   };
 }

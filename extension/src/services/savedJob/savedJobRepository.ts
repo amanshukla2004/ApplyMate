@@ -1,3 +1,8 @@
+/**
+ * SavedJobRepository — Persists and queries saved job postings in IndexedDB.
+ * Connects with: `storage/indexedDB.ts`, `jobExtractorService.ts`, `Options.tsx`,
+ * `SavedJobsView.tsx`, and `background/messageRouter.ts`.
+ */
 import { indexedDBClient, STORES } from '../storage/indexedDB';
 import { SavedJobRecord } from '../../types/savedJob';
 import { JobExtractorService } from './jobExtractorService';

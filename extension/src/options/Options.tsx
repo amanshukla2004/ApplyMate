@@ -21,7 +21,8 @@ import { SavedJobsView } from './views/SavedJobsView';
 import { SettingsView } from './views/SettingsView';
 import { SaveBar } from './views/SaveBar';
 
-import { profileService } from '../services/profileService';
+import { profileService, ProfileMeta, DEFAULT_PROFILE_ID } from '../services/profileService';
+import { ProfilesView } from './views/ProfilesView';
 import { resumeService } from '../services/resumeService';
 import { projectService } from '../services/projectService';
 import { answerService } from '../services/answerService';
@@ -55,6 +56,7 @@ import { SavedJobRecord } from '../types/savedJob';
 
 type SectionId =
   | 'overview'
+  | 'profiles'
   | 'import'
   | 'personal'
   | 'address'
@@ -94,6 +96,8 @@ function splitPhoneNumber(raw: string): { code: string; number: string } {
 
 export const Options: React.FC = () => {
   const [activeSection, setActiveSection] = useState<SectionId>('overview');
+  const [profilesMeta, setProfilesMeta] = useState<ProfileMeta[]>([]);
+  const [activeProfileId, setActiveProfileId] = useState<string>(DEFAULT_PROFILE_ID);
   const [isDirty, setIsDirty] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -237,7 +241,7 @@ export const Options: React.FC = () => {
 
   const loadData = async () => {
     try {
-      const [p, edu, exp, sk, res, proj, ans, apps, setts, savedJobs] = await Promise.all([
+      const [p, edu, exp, sk, res, proj, ans, apps, setts, savedJobs, activeId, metaList] = await Promise.all([
         profileService.getProfile(),
         profileService.getEducation(),
         profileService.getExperience(),
@@ -248,7 +252,11 @@ export const Options: React.FC = () => {
         applicationService.getApplications(),
         chromeStorageClient.getSettings(),
         savedJobRepository.getAll(),
+        profileService.getActiveProfileId(),
+        profileService.listProfiles(),
       ]);
+      setActiveProfileId(activeId);
+      setProfilesMeta(metaList);
 
       setProfile(p);
       setOriginalProfile(JSON.parse(JSON.stringify(p)));
@@ -301,16 +309,19 @@ export const Options: React.FC = () => {
     if (!parsedEdu || parsedEdu.length === 0) return;
     const existingEdu = await profileService.getEducation();
 
-    const detectTier = (e: EducationRecord): '10th' | '12th' | 'ug' | 'pg' => {
+    const detectTier = (e: EducationRecord): '10th' | '12th' | 'ug' | 'pg' | 'other' => {
       if (e.level === '10th' || e.level === '12th' || e.level === 'ug' || e.level === 'pg') {
         return e.level;
       }
       const deg = (e.degree || '').toLowerCase();
       const inst = (e.institution || '').toLowerCase();
-      if (/10th|tenth|ssc|matric|secondary/.test(deg) && !/12th|higher|senior/.test(deg)) return '10th';
-      if (/12th|twelfth|hsc|intermediate|higher secondary|\+2/.test(deg) || /12th|inter/.test(inst)) return '12th';
-      if (/master|m\.?tech|mtech|mca|mba|m\.?s\b|post\s*grad/.test(deg)) return 'pg';
-      return 'ug';
+      const board = (e.board || '').toLowerCase();
+      if (/12th|twelfth|hsc|intermediate|higher secondary|senior secondary|class\s*12|\bxii\b|\+2/.test(deg) || /12th|inter/.test(inst)) return '12th';
+      if (/10th|tenth|ssc|matric|class\s*10|\bx\b|secondary/.test(deg) && !/12th|higher|senior/.test(deg)) return '10th';
+      if (board && /school/.test(inst)) return '12th';
+      if (/master|m\.?tech|mtech|mca|mba|m\.?s\b|m\.?sc|post\s*grad|ph\.?d/.test(deg)) return 'pg';
+      if (/bachelor|b\.?tech|btech|b\.?e\b|b\.?sc|b\.?s\b|bca|bba|b\.?com|b\.?a\b|undergrad/.test(deg) || /university|institute|college/.test(inst)) return 'ug';
+      return 'other';
     };
 
     const pickVal = (parsed?: string, existing?: string): string => {
@@ -616,6 +627,7 @@ export const Options: React.FC = () => {
               <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--cat-profile)', display: 'inline-block' }}></span>
               Profile
             </h3>
+            {renderNavButton('profiles', 'Profiles')}
             {renderNavButton('import', 'Import with AI')}
             {renderNavButton('personal', 'Personal details')}
             {renderNavButton('address', 'Address')}
@@ -736,6 +748,43 @@ export const Options: React.FC = () => {
               />
             )}
 
+            {activeSection === 'profiles' && (
+              <ProfilesView
+                profiles={profilesMeta}
+                activeProfileId={activeProfileId}
+                onSetActive={async (id) => {
+                  await profileService.setActiveProfileId(id);
+                  await loadData();
+                  if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+                    chrome.runtime.sendMessage({ type: 'PROFILE_UPDATED' }).catch(() => {});
+                  }
+                  showToast('Switched active profile!');
+                }}
+                onCreate={async (name, duplicateFromId) => {
+                  const created = await profileService.createProfile(name, duplicateFromId);
+                  await profileService.setActiveProfileId(created.id);
+                  await loadData();
+                  if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+                    chrome.runtime.sendMessage({ type: 'PROFILE_UPDATED' }).catch(() => {});
+                  }
+                  showToast(`Created & activated "${created.name}"`);
+                }}
+                onRename={async (id, name) => {
+                  await profileService.renameProfile(id, name);
+                  setProfilesMeta(await profileService.listProfiles());
+                  showToast('Profile renamed');
+                }}
+                onDelete={async (id) => {
+                  await profileService.deleteProfile(id);
+                  await loadData();
+                  if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+                    chrome.runtime.sendMessage({ type: 'PROFILE_UPDATED' }).catch(() => {});
+                  }
+                  showToast('Profile deleted');
+                }}
+              />
+            )}
+
             {activeSection === 'import' && (
               <div className="stack" style={{ gap: '16px' }}>
                 <AiImportCard
@@ -771,6 +820,18 @@ export const Options: React.FC = () => {
                           chrome.storage.local.set({ applymate_certificates: next });
                         }
                         return next;
+                      });
+                    }
+                    if (data.achievements && data.achievements.length > 0) {
+                      const nowIso = new Date().toISOString();
+                      await answerService.saveAnswer({
+                        id: `ans-achievements-${activeProfileId}`,
+                        question: 'Key Achievements & Honors',
+                        answer: data.achievements.map((a) => `• ${a}`).join('\n'),
+                        category: 'Other',
+                        tags: ['achievements', 'honors', 'awards', 'accomplishments'],
+                        createdAt: nowIso,
+                        updatedAt: nowIso,
                       });
                     }
                     if (typeof chrome !== 'undefined' && chrome.storage?.local) {
@@ -1001,6 +1062,18 @@ export const Options: React.FC = () => {
                           chrome.storage.local.set({ applymate_certificates: next });
                         }
                         return next;
+                      });
+                    }
+                    if (data.achievements && data.achievements.length > 0) {
+                      const nowIso = new Date().toISOString();
+                      await answerService.saveAnswer({
+                        id: `ans-achievements-${activeProfileId}`,
+                        question: 'Key Achievements & Honors',
+                        answer: data.achievements.map((a) => `• ${a}`).join('\n'),
+                        category: 'Other',
+                        tags: ['achievements', 'honors', 'awards', 'accomplishments'],
+                        createdAt: nowIso,
+                        updatedAt: nowIso,
                       });
                     }
                     await loadData();

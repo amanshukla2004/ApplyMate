@@ -1,3 +1,7 @@
+/**
+ * TabManager — Helper for querying active tabs and sending messages to content scripts.
+ * Connects with: `serviceWorker.ts` and `messageRouter.ts`.
+ */
 export class TabManager {
   static async getActiveTab(): Promise<chrome.tabs.Tab | null> {
     if (typeof chrome === 'undefined' || !chrome.tabs) {

@@ -1,3 +1,8 @@
+/**
+ * serviceWorker — MV3 background service worker entry point; configures side panel
+ * behavior, keyboard shortcut (`Alt+A`) autofill triggers, and message routing.
+ * Connects with: `messageRouter.ts`, `tabManager.ts`, `content/content.ts`, and `SidePanel.tsx`.
+ */
 import { MessageRouter } from './messageRouter';
 import { TabManager } from './tabManager';
 import { profileService } from '../services/profileService';

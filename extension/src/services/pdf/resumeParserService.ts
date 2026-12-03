@@ -1,3 +1,10 @@
+/**
+ * ResumeParserService — Deterministic, offline heuristic parser that segments raw
+ * resume text into sections and extracts personal, education, experience, projects,
+ * and skills records.
+ * Connects with: `pdfParserService.ts`, `AiImportCard.tsx`, `ResumeVaultView.tsx`,
+ * `OnboardingWizard.tsx`, and `Options.tsx`.
+ */
 import {
   UserProfile,
   EducationRecord,
@@ -17,6 +24,7 @@ export interface ParsedResumeData {
   projects: ProjectRecord[];
   skills: SkillItem[];
   certificates?: CertificateRecord[];
+  achievements?: string[];
   rawTextSummary: string;
 }
 

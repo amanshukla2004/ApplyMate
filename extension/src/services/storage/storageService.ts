@@ -1,3 +1,8 @@
+/**
+ * storageService — High-level backup export, validated JSON import, and full data wipe
+ * across IndexedDB and `chrome.storage.local`.
+ * Connects with: `indexedDB.ts`, `chromeStorage.ts`, `Options.tsx`, and `SettingsView.tsx`.
+ */
 import { indexedDBClient, STORES } from './indexedDB';
 import { chromeStorageClient } from './chromeStorage';
 import { profileService } from '../profileService';

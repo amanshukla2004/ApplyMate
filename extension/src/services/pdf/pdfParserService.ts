@@ -1,3 +1,10 @@
+/**
+ * PDFParserService — Pure client-side PDF text & hyperlink extractor powered by
+ * Mozilla PDF.js (`pdfjs-dist`) with a local MV3 worker and (x, y) column-aware
+ * reading-order reconstruction.
+ * Connects with: `ResumeVaultView.tsx`, `OnboardingWizard.tsx`, `Options.tsx`,
+ * and `resumeParserService.ts`.
+ */
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
