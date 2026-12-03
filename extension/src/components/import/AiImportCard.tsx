@@ -470,7 +470,17 @@ export const AiImportCard: React.FC<AiImportCardProps> = ({
       >
         <div className="row sp" style={{ cursor: 'pointer' }} onClick={() => setActiveStep(1)}>
           <div className="row" style={{ gap: '8px' }}>
-            <span className="pill" style={{ fontWeight: 700 }}>{step1Done ? '✓ 1' : '1'}</span>
+            <span
+              className="pill"
+              style={{
+                fontWeight: 700,
+                ...(step1Done
+                  ? { background: 'rgba(16, 185, 129, 0.16)', color: '#047857', border: '1px solid rgba(16, 185, 129, 0.4)' }
+                  : {}),
+              }}
+            >
+              {step1Done ? '✓ 1' : '1'}
+            </span>
             <strong style={{ fontSize: '14px' }}>Copy the prompt</strong>
           </div>
           <span className="hint" style={{ fontSize: '11px' }}>~5 sec</span>
@@ -530,7 +540,17 @@ export const AiImportCard: React.FC<AiImportCardProps> = ({
       >
         <div className="row sp" style={{ cursor: 'pointer' }} onClick={() => setActiveStep(2)}>
           <div className="row" style={{ gap: '8px' }}>
-            <span className="pill" style={{ fontWeight: 700 }}>{step2Done ? '✓ 2' : '2'}</span>
+            <span
+              className="pill"
+              style={{
+                fontWeight: 700,
+                ...(step2Done
+                  ? { background: 'rgba(16, 185, 129, 0.16)', color: '#047857', border: '1px solid rgba(16, 185, 129, 0.4)' }
+                  : {}),
+              }}
+            >
+              {step2Done ? '✓ 2' : '2'}
+            </span>
             <strong style={{ fontSize: '14px' }}>Open your AI chat</strong>
           </div>
           <span className="hint" style={{ fontSize: '11px' }}>ChatGPT, Claude or Gemini</span>
@@ -562,7 +582,17 @@ export const AiImportCard: React.FC<AiImportCardProps> = ({
       >
         <div className="row sp" style={{ cursor: 'pointer' }} onClick={() => setActiveStep(3)}>
           <div className="row" style={{ gap: '8px' }}>
-            <span className="pill" style={{ fontWeight: 700 }}>{step3Done ? '✓ 3' : '3'}</span>
+            <span
+              className="pill"
+              style={{
+                fontWeight: 700,
+                ...(step3Done
+                  ? { background: 'rgba(16, 185, 129, 0.16)', color: '#047857', border: '1px solid rgba(16, 185, 129, 0.4)' }
+                  : {}),
+              }}
+            >
+              {step3Done ? '✓ 3' : '3'}
+            </span>
             <strong style={{ fontSize: '14px' }}>Attach the resume in the chat</strong>
           </div>
           <span className="hint" style={{ fontSize: '11px' }}>~1 min</span>
@@ -623,7 +653,17 @@ export const AiImportCard: React.FC<AiImportCardProps> = ({
       >
         <div className="row sp" style={{ cursor: 'pointer' }} onClick={() => setActiveStep(4)}>
           <div className="row" style={{ gap: '8px' }}>
-            <span className="pill" style={{ fontWeight: 700 }}>{parseState.status === 'valid' ? '✓ 4' : '4'}</span>
+            <span
+              className="pill"
+              style={{
+                fontWeight: 700,
+                ...(parseState.status === 'valid'
+                  ? { background: 'rgba(16, 185, 129, 0.16)', color: '#047857', border: '1px solid rgba(16, 185, 129, 0.4)' }
+                  : {}),
+              }}
+            >
+              {parseState.status === 'valid' ? '✓ 4' : '4'}
+            </span>
             <strong style={{ fontSize: '14px' }}>Paste the reply from the chat</strong>
           </div>
           <span className="hint" style={{ fontSize: '11px' }}>~30 sec</span>
@@ -645,16 +685,30 @@ export const AiImportCard: React.FC<AiImportCardProps> = ({
                     ({parseState.data.education.length} education, {parseState.data.experience.length} experience, {parseState.data.projects.length} projects, {parseState.data.skills.length} skills)
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowRawEditor(true);
-                    setTimeout(() => pasteRef.current?.focus(), 40);
-                  }}
-                  style={{ background: 'none', border: 'none', padding: 0, textDecoration: 'underline', cursor: 'pointer', fontSize: '12px', color: 'inherit' }}
-                >
-                  Edit pasted text
-                </button>
+                <div className="row" style={{ gap: '10px' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowRawEditor(true);
+                      setTimeout(() => pasteRef.current?.focus(), 40);
+                    }}
+                    style={{ background: 'none', border: 'none', padding: 0, textDecoration: 'underline', cursor: 'pointer', fontSize: '12px', color: 'inherit' }}
+                  >
+                    Edit pasted text
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRawPaste('');
+                      setParseState({ status: 'empty' });
+                      setShowRawEditor(true);
+                      persistDraft('');
+                    }}
+                    style={{ background: 'none', border: 'none', padding: 0, textDecoration: 'underline', cursor: 'pointer', fontSize: '12px', color: 'var(--muted)' }}
+                  >
+                    Clear
+                  </button>
+                </div>
               </div>
             ) : (
               <textarea

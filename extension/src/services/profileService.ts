@@ -73,14 +73,7 @@ export class ProfileService {
   private cachedExperience: ExperienceRecord[] | null = null;
   private cachedSkills: SkillItem[] | null = null;
   private memoryActiveProfileId: string = DEFAULT_PROFILE_ID;
-  private memoryProfilesMeta: ProfileMeta[] = [
-    {
-      id: DEFAULT_PROFILE_ID,
-      name: 'Default Profile',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    },
-  ];
+  private memoryProfilesMeta: ProfileMeta[] = [];
 
   async getActiveProfileId(): Promise<string> {
     const storage = getStorageLocal();

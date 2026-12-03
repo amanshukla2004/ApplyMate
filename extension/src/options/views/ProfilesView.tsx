@@ -67,7 +67,13 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
           />
           <select
             className="input"
-            style={{ width: 'auto', minWidth: '170px' }}
+            style={{
+              width: 'auto',
+              minWidth: '170px',
+              background: 'var(--surface)',
+              color: 'var(--text)',
+              border: '1px solid var(--border)',
+            }}
             value={duplicateFrom}
             onChange={(e) => setDuplicateFrom(e.target.value)}
           >

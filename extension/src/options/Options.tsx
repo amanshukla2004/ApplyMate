@@ -98,6 +98,9 @@ export const Options: React.FC = () => {
   const [activeSection, setActiveSection] = useState<SectionId>('overview');
   const [profilesMeta, setProfilesMeta] = useState<ProfileMeta[]>([]);
   const [activeProfileId, setActiveProfileId] = useState<string>(DEFAULT_PROFILE_ID);
+  const [navProfileMode, setNavProfileMode] = useState<'idle' | 'new' | 'rename'>('idle');
+  const [navProfileInput, setNavProfileInput] = useState('');
+  const [importMethod, setImportMethod] = useState<'choose' | 'ai'>('choose');
   const [isDirty, setIsDirty] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -582,7 +585,7 @@ export const Options: React.FC = () => {
   return (
     <div className="options-shell">
       {/* Top Header - 64px Google Forms Spec */}
-      <header className="top-bar-gforms">
+      <header className="top-bar-gforms" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         {/* Left: Brand name in cursive continuous writing */}
         <div style={{ display: 'flex', alignItems: 'center' }}>
           <span
@@ -598,6 +601,144 @@ export const Options: React.FC = () => {
           >
             happlied
           </span>
+        </div>
+        <div className="row" style={{ gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+          {navProfileMode === 'idle' ? (
+            <>
+              <span className="hint" style={{ fontSize: '12px', fontWeight: 600 }}>Profile:</span>
+              <select
+                aria-label="Active profile"
+                className="input"
+                style={{
+                  fontSize: '12.5px',
+                  padding: '5px 10px',
+                  width: 'auto',
+                  minWidth: '160px',
+                  background: 'var(--surface)',
+                  color: 'var(--text)',
+                  border: '1px solid var(--border)',
+                }}
+                value={profilesMeta.length > 0 ? activeProfileId : ''}
+                onChange={async (e) => {
+                  const id = e.target.value;
+                  if (!id) return;
+                  await profileService.setActiveProfileId(id);
+                  await loadData();
+                  if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+                    chrome.runtime.sendMessage({ type: 'PROFILE_UPDATED' }).catch(() => {});
+                  }
+                  showToast('Switched active profile!');
+                }}
+              >
+                {profilesMeta.length === 0 && <option value="">No profile yet — click + New</option>}
+                {profilesMeta.map((pm) => (
+                  <option key={pm.id} value={pm.id}>
+                    {pm.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="btn btn-soft btn-sm"
+                style={{ padding: '5px 12px', fontSize: '12px' }}
+                onClick={() => {
+                  setNavProfileInput('');
+                  setNavProfileMode('new');
+                }}
+              >
+                + New
+              </button>
+              {profilesMeta.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    title="Rename active profile"
+                    aria-label="Rename active profile"
+                    style={{
+                      background: 'transparent',
+                      border: '1px solid var(--border)',
+                      borderRadius: '8px',
+                      padding: '5px 8px',
+                      fontSize: '12px',
+                      cursor: 'pointer',
+                      color: 'var(--text)',
+                    }}
+                    onClick={() => {
+                      const cur = profilesMeta.find((p) => p.id === activeProfileId);
+                      setNavProfileInput(cur?.name || '');
+                      setNavProfileMode('rename');
+                    }}
+                  >
+                    ✎
+                  </button>
+                  {profilesMeta.length > 1 && (
+                    <button
+                      type="button"
+                      title="Delete active profile"
+                      aria-label="Delete active profile"
+                      style={{
+                        background: 'transparent',
+                        border: '1px solid var(--border)',
+                        borderRadius: '8px',
+                        padding: '5px 8px',
+                        fontSize: '12px',
+                        cursor: 'pointer',
+                        color: 'var(--muted)',
+                      }}
+                      onClick={async () => {
+                        await profileService.deleteProfile(activeProfileId);
+                        await loadData();
+                        if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+                          chrome.runtime.sendMessage({ type: 'PROFILE_UPDATED' }).catch(() => {});
+                        }
+                        showToast('Profile deleted');
+                      }}
+                    >
+                      🗑
+                    </button>
+                  )}
+                </>
+              )}
+            </>
+          ) : (
+            <div className="row" style={{ gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <input
+                className="input"
+                style={{ width: '210px', fontSize: '12.5px', padding: '5px 8px' }}
+                placeholder={navProfileMode === 'new' ? 'e.g. Backend Spring Boot' : 'Profile name'}
+                value={navProfileInput}
+                onChange={(e) => setNavProfileInput(e.target.value)}
+                autoFocus
+              />
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={!navProfileInput.trim()}
+                onClick={async () => {
+                  const name = navProfileInput.trim();
+                  if (!name) return;
+                  if (navProfileMode === 'new') {
+                    const created = await profileService.createProfile(name);
+                    await profileService.setActiveProfileId(created.id);
+                    showToast(`Created & activated "${created.name}"`);
+                  } else {
+                    await profileService.renameProfile(activeProfileId, name);
+                    showToast('Profile renamed');
+                  }
+                  setNavProfileMode('idle');
+                  await loadData();
+                  if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+                    chrome.runtime.sendMessage({ type: 'PROFILE_UPDATED' }).catch(() => {});
+                  }
+                }}
+              >
+                Save
+              </button>
+              <button type="button" className="btn btn-soft btn-sm" onClick={() => setNavProfileMode('idle')}>
+                Cancel
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
@@ -627,31 +768,7 @@ export const Options: React.FC = () => {
               <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--cat-profile)', display: 'inline-block' }}></span>
               Profile
             </h3>
-            {profilesMeta.length > 0 && (
-              <select
-                aria-label="Active profile"
-                className="input"
-                style={{ fontSize: '12px', padding: '6px 8px', marginBottom: '4px' }}
-                value={activeProfileId}
-                onChange={async (e) => {
-                  const id = e.target.value;
-                  await profileService.setActiveProfileId(id);
-                  await loadData();
-                  if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
-                    chrome.runtime.sendMessage({ type: 'PROFILE_UPDATED' }).catch(() => {});
-                  }
-                  showToast('Switched active profile!');
-                }}
-              >
-                {profilesMeta.map((pm) => (
-                  <option key={pm.id} value={pm.id}>
-                    {pm.name}
-                  </option>
-                ))}
-              </select>
-            )}
-            {renderNavButton('profiles', 'Profiles')}
-            {renderNavButton('import', 'Import with AI')}
+            {renderNavButton('import', 'Import Profile')}
             {renderNavButton('personal', 'Personal details')}
             {renderNavButton('address', 'Address')}
             {renderNavButton('links', 'Links')}
@@ -810,81 +927,199 @@ export const Options: React.FC = () => {
 
             {activeSection === 'import' && (
               <div className="stack" style={{ gap: '16px' }}>
-                <AiImportCard
-                  variant="full"
-                  activeProfileName={profilesMeta.find((pm) => pm.id === activeProfileId)?.name || 'Default Profile'}
-                  onCreateProfile={async (name) => {
-                    const created = await profileService.createProfile(name);
-                    await profileService.setActiveProfileId(created.id);
-                    setActiveProfileId(created.id);
-                    setProfilesMeta(await profileService.listProfiles());
-                  }}
-                  onOpenVault={() => setActiveSection('vault')}
-                  onSkipManual={() => setActiveSection('personal')}
-                  onApply={async (data: ParsedResumeData) => {
-                    if (data.personal || data.address || data.links) {
-                      await profileService.updateProfile({
-                        personal: data.personal as any,
-                        address: data.address as any,
-                        links: data.links as any,
-                      });
-                    }
-                    if (data.education && data.education.length > 0) {
-                      await upsertParsedEducation(data.education);
-                    }
-                    for (const exp of data.experience) {
-                      await profileService.saveExperience(exp);
-                    }
-                    if (data.projects && data.projects.length > 0) {
-                      for (const proj of data.projects) {
-                        await projectService.saveProject(proj);
-                      }
-                    }
-                    for (const sk of data.skills) {
-                      await profileService.saveSkill(sk);
-                    }
-                    if (data.certificates && data.certificates.length > 0) {
-                      setCertificateList((prev) => {
-                        const next = [...prev, ...data.certificates!];
-                        if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-                          chrome.storage.local.set({ applymate_certificates: next });
-                        }
-                        return next;
-                      });
-                    }
-                    if (data.achievements && data.achievements.length > 0) {
-                      const nowIso = new Date().toISOString();
-                      await answerService.saveAnswer({
-                        id: `ans-achievements-${activeProfileId}`,
-                        question: 'Key Achievements & Honors',
-                        answer: data.achievements.map((a) => `• ${a}`).join('\n'),
-                        category: 'Other',
-                        tags: ['achievements', 'honors', 'awards', 'accomplishments'],
-                        createdAt: nowIso,
-                        updatedAt: nowIso,
-                      });
-                    }
-                    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-                      chrome.storage.local.set({ happlied_ai_import_used: true });
-                    }
-                    if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
-                      chrome.runtime.sendMessage({ type: 'PROFILE_UPDATED' }).catch(() => {});
-                    }
-                    await loadData();
-                    showToast('✨ Profile updated from AI chat!');
-                  }}
-                />
-                <div className="glass card row sp" style={{ padding: '14px 16px', flexWrap: 'wrap', gap: '10px' }}>
-                  <div>
-                    <strong style={{ fontSize: '14px' }}>Prefer not to use a chat?</strong>
-                    <p className="hint" style={{ fontSize: '12px', margin: '2px 0 0' }}>
-                      Upload your PDF here. Basics only, stays on your device.
-                    </p>
+                {/* Step 1: Choose or Create Profile */}
+                <div className="glass card stack" style={{ gap: '10px', padding: '16px 18px' }}>
+                  <div className="row sp">
+                    <strong style={{ fontSize: '15px' }}>1. Choose or create a profile</strong>
+                    {profilesMeta.length > 0 && (
+                      <span
+                        className="pill"
+                        style={{
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          background: 'rgba(16, 185, 129, 0.14)',
+                          color: '#047857',
+                          border: '1px solid rgba(16, 185, 129, 0.35)',
+                        }}
+                      >
+                        ✓ Selected: {profilesMeta.find((pm) => pm.id === activeProfileId)?.name || 'Selected'}
+                      </span>
+                    )}
                   </div>
-                  <button type="button" className="btn btn-soft btn-sm" onClick={() => setActiveSection('vault')}>
-                    Upload PDF (basics only)
-                  </button>
+                  <p className="hint" style={{ fontSize: '12px', margin: 0 }}>
+                    Different resumes can have different profiles — select an existing profile or create a new one.
+                  </p>
+                  <div className="row" style={{ gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                    {profilesMeta.length > 0 && (
+                      <select
+                        aria-label="Choose existing profile"
+                        className="input"
+                        style={{
+                          width: 'auto',
+                          minWidth: '180px',
+                          background: 'var(--surface)',
+                          color: 'var(--text)',
+                          border: '1px solid var(--border)',
+                        }}
+                        value={activeProfileId}
+                        onChange={async (e) => {
+                          await profileService.setActiveProfileId(e.target.value);
+                          await loadData();
+                          showToast('Profile selected');
+                        }}
+                      >
+                        {profilesMeta.map((pm) => (
+                          <option key={pm.id} value={pm.id}>
+                            {pm.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <input
+                      className="input"
+                      style={{ flex: '1 1 200px' }}
+                      placeholder="Type new profile name..."
+                      value={navProfileInput}
+                      onChange={(e) => setNavProfileInput(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={!navProfileInput.trim()}
+                      onClick={async () => {
+                        const name = navProfileInput.trim();
+                        if (!name) return;
+                        const created = await profileService.createProfile(name);
+                        await profileService.setActiveProfileId(created.id);
+                        setNavProfileInput('');
+                        await loadData();
+                        showToast(`Created & selected "${created.name}"`);
+                      }}
+                    >
+                      + Create
+                    </button>
+                  </div>
                 </div>
+
+                {/* Step 2: Choose how to fill it */}
+                {importMethod === 'choose' ? (
+                  <div className="glass card stack" style={{ gap: '12px', padding: '16px 18px' }}>
+                    <strong style={{ fontSize: '15px' }}>2. Choose how to fill this profile</strong>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px' }}>
+                      <div className="card stack" style={{ gap: '8px', padding: '14px' }}>
+                        <strong style={{ fontSize: '14px' }}>Import with AI (Recommended)</strong>
+                        <p className="hint" style={{ fontSize: '12px', margin: 0 }}>
+                          Copy prompt → paste in ChatGPT/Claude/Gemini → paste JSON back (~2 min).
+                        </p>
+                        <button type="button" className="btn btn-sm" onClick={() => setImportMethod('ai')}>
+                          Start AI Import
+                        </button>
+                      </div>
+                      <div className="card stack" style={{ gap: '8px', padding: '14px' }}>
+                        <strong style={{ fontSize: '14px' }}>Upload PDF (Basics only)</strong>
+                        <p className="hint" style={{ fontSize: '12px', margin: 0 }}>
+                          100% on-device local parse for contact details &amp; basic skills.
+                        </p>
+                        <button type="button" className="btn btn-soft btn-sm" onClick={() => setActiveSection('vault')}>
+                          Upload PDF
+                        </button>
+                      </div>
+                      <div className="card stack" style={{ gap: '8px', padding: '14px' }}>
+                        <strong style={{ fontSize: '14px' }}>Enter Manually</strong>
+                        <p className="hint" style={{ fontSize: '12px', margin: 0 }}>
+                          Type your details directly into the profile tabs.
+                        </p>
+                        <button type="button" className="btn btn-soft btn-sm" onClick={() => setActiveSection('personal')}>
+                          Go to Personal Details
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="stack" style={{ gap: '10px' }}>
+                    <button
+                      type="button"
+                      className="hint"
+                      style={{
+                        alignSelf: 'flex-start',
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        fontSize: '12.5px',
+                        fontWeight: 600,
+                        textDecoration: 'underline',
+                        cursor: 'pointer',
+                      }}
+                      onClick={() => setImportMethod('choose')}
+                    >
+                      ← Back to import methods
+                    </button>
+                    <AiImportCard
+                      variant="full"
+                      activeProfileName={profilesMeta.find((pm) => pm.id === activeProfileId)?.name || 'Selected Profile'}
+                      onCreateProfile={async (name) => {
+                        const created = await profileService.createProfile(name);
+                        await profileService.setActiveProfileId(created.id);
+                        setActiveProfileId(created.id);
+                        setProfilesMeta(await profileService.listProfiles());
+                      }}
+                      onOpenVault={() => setActiveSection('vault')}
+                      onSkipManual={() => setActiveSection('personal')}
+                      onApply={async (data: ParsedResumeData) => {
+                        if (data.personal || data.address || data.links) {
+                          await profileService.updateProfile({
+                            personal: data.personal as any,
+                            address: data.address as any,
+                            links: data.links as any,
+                          });
+                        }
+                        if (data.education && data.education.length > 0) {
+                          await upsertParsedEducation(data.education);
+                        }
+                        for (const exp of data.experience) {
+                          await profileService.saveExperience(exp);
+                        }
+                        if (data.projects && data.projects.length > 0) {
+                          for (const proj of data.projects) {
+                            await projectService.saveProject(proj);
+                          }
+                        }
+                        for (const sk of data.skills) {
+                          await profileService.saveSkill(sk);
+                        }
+                        if (data.certificates && data.certificates.length > 0) {
+                          setCertificateList((prev) => {
+                            const next = [...prev, ...data.certificates!];
+                            if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+                              chrome.storage.local.set({ applymate_certificates: next });
+                            }
+                            return next;
+                          });
+                        }
+                        if (data.achievements && data.achievements.length > 0) {
+                          const nowIso = new Date().toISOString();
+                          await answerService.saveAnswer({
+                            id: `ans-achievements-${activeProfileId}`,
+                            question: 'Key Achievements & Honors',
+                            answer: data.achievements.map((a) => `• ${a}`).join('\n'),
+                            category: 'Other',
+                            tags: ['achievements', 'honors', 'awards', 'accomplishments'],
+                            createdAt: nowIso,
+                            updatedAt: nowIso,
+                          });
+                        }
+                        if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+                          chrome.storage.local.set({ happlied_ai_import_used: true });
+                        }
+                        if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+                          chrome.runtime.sendMessage({ type: 'PROFILE_UPDATED' }).catch(() => {});
+                        }
+                        await loadData();
+                        showToast('✨ Profile updated from AI chat!');
+                      }}
+                    />
+                  </div>
+                )}
               </div>
             )}
 

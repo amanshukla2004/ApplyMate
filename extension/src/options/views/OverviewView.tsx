@@ -182,7 +182,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   Education, experience, projects &amp; skills (~2 min). Uses your own free chat account.
                 </p>
                 <Button size="sm" onClick={() => onNavigate('import')}>
-                  Import with AI
+                  Import Profile
                 </Button>
               </div>
               <div className="glass card stack" style={{ gap: '8px', padding: '14px' }}>
@@ -193,8 +193,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 <p className="hint" style={{ fontSize: '12px', margin: 0 }}>
                   Basics only, stays on your device.
                 </p>
-                <Button variant="soft" size="sm" onClick={() => fileInputRef.current?.click()} disabled={isUploading}>
-                  {isUploading ? 'Parsing Resume...' : 'Upload PDF (basics only)'}
+                <Button variant="soft" size="sm" onClick={() => onNavigate('import')} disabled={isUploading}>
+                  Upload PDF (choose profile first)
                 </Button>
               </div>
             </div>

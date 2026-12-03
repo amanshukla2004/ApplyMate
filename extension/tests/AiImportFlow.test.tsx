@@ -83,7 +83,7 @@ describe('AiImportCard & AI Chat Import Flow', () => {
     );
 
     expect(screen.getByText(/Fill everything with AI chat/i)).toBeTruthy();
-    expect(screen.getByText(/Upload PDF \(basics only\)/i)).toBeTruthy();
+    expect(screen.getByText(/Upload PDF \(choose profile first\)/i)).toBeTruthy();
 
     rerender(
       <OverviewView

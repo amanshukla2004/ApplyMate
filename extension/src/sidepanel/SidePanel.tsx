@@ -59,6 +59,8 @@ export const SidePanel: React.FC = () => {
   const [isScanning, setIsScanning] = useState(false);
   const [isFilling, setIsFilling] = useState(false);
   const [fields, setFields] = useState<DetectedField[]>([]);
+  const [profilesMeta, setProfilesMeta] = useState<{ id: string; name: string }[]>([]);
+  const [activeProfileId, setActiveProfileId] = useState<string>('default-profile');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
   const [filledFieldIds, setFilledFieldIds] = useState<Set<string>>(new Set());
@@ -253,9 +255,12 @@ export const SidePanel: React.FC = () => {
         }
       }
       setCertCount(certificatesCount);
+      const profiles = await profileService.listProfiles();
+      setProfilesMeta(profiles);
+      setActiveProfileId(await profileService.getActiveProfileId());
 
-      // Prompt 3-step rapid onboarding if profile has no name and no resume yet
-      if (!p?.personal?.firstName && r.length === 0) {
+      // Prompt 3-step rapid onboarding only for first-time users (not when switching profiles)
+      if (!p?.personal?.firstName && r.length === 0 && profiles.length <= 1) {
         setShowOnboarding(true);
       }
 
@@ -1228,6 +1233,39 @@ export const SidePanel: React.FC = () => {
         <>
           <div className="pbody" id="pb">
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {profilesMeta.length > 0 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span className="hint" style={{ fontSize: '11.5px', fontWeight: 600 }}>Profile:</span>
+                  <select
+                    aria-label="Active profile"
+                    className="input"
+                    style={{
+                      flex: 1,
+                      fontSize: '12px',
+                      padding: '4px 8px',
+                      background: 'var(--surface)',
+                      color: 'var(--text)',
+                      border: '1px solid var(--border)',
+                    }}
+                    value={activeProfileId}
+                    onChange={async (e) => {
+                      const id = e.target.value;
+                      await profileService.setActiveProfileId(id);
+                      setActiveProfileId(id);
+                      if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+                        chrome.runtime.sendMessage({ type: 'PROFILE_UPDATED' }).catch(() => {});
+                      }
+                      await loadAllData();
+                    }}
+                  >
+                    {profilesMeta.map((pm) => (
+                      <option key={pm.id} value={pm.id}>
+                        {pm.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div style={{ display: 'flex', gap: '6px' }}>
                   <Button size="sm" id="scan" onClick={() => handleScanForm()} disabled={isScanning}>

@@ -259,7 +259,17 @@ export class StorageService {
     profileService.clearCache();
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
       await new Promise<void>((resolve) => {
-        chrome.storage.local.remove(['applymate_certificates'], () => resolve());
+        chrome.storage.local.remove(
+          [
+            'applymate_certificates',
+            'happlied_active_profile_id',
+            'happlied_profiles_meta',
+            'happlied_overview_boost_dismissed',
+            'happlied_ai_import_used',
+          ],
+          () => resolve()
+        );
+        chrome.storage.session?.remove?.('happlied_ai_import_draft');
       });
     } else {
       try {
