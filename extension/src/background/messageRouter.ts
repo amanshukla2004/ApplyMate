@@ -164,6 +164,20 @@ export class MessageRouter {
         }
       }
 
+      case 'AUTOFILL_ALL_FRAMES': {
+        const tabId = (await TabManager.getActiveTab())?.id;
+        if (!tabId) return { filledCount: 0 };
+        return new Promise((resolve) => {
+          chrome.tabs.sendMessage(tabId, { type: 'AUTOFILL_ACTIVE_FRAME' }, (response) => {
+            if (chrome.runtime.lastError || !response) {
+              resolve({ filledCount: 0 });
+              return;
+            }
+            resolve({ filledCount: response.filledCount || 0 });
+          });
+        });
+      }
+
       case 'WORKDAY_STEP_CHANGED':
       case 'FORM_STEP_CHANGED': {
         return { success: true };

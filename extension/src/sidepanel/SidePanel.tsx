@@ -462,11 +462,30 @@ export const SidePanel: React.FC = () => {
 
       // Intelligent Phone & Country Code mapper
       if (f.canonicalField === 'PHONE') {
-        const fullPhone = activeProfile?.personal?.phone || '';
-        const phoneMatch = fullPhone.match(/^(\+\d{1,4})\s*(.*)$/);
-        const dialCode = phoneMatch ? phoneMatch[1] : '+1';
+        const fullPhone = (activeProfile?.personal?.phone || '').trim();
+        const spacedMatch = fullPhone.match(/^(\+\d{1,3})[\s-]+(.*)$/);
+        const allDigits = fullPhone.replace(/\D/g, '');
+        let dialCode = '+1';
+        let nationalNum = allDigits;
+
+        if (spacedMatch) {
+          dialCode = spacedMatch[1];
+          nationalNum = spacedMatch[2].replace(/\D/g, '');
+        } else if (fullPhone.startsWith('+')) {
+          if (allDigits.length === 12 && allDigits.startsWith('91')) {
+            dialCode = '+91';
+            nationalNum = allDigits.slice(2);
+          } else if (allDigits.length === 11 && allDigits.startsWith('1')) {
+            dialCode = '+1';
+            nationalNum = allDigits.slice(1);
+          } else if (allDigits.length > 10) {
+            const ccLen = allDigits.length - 10;
+            dialCode = `+${allDigits.slice(0, ccLen)}`;
+            nationalNum = allDigits.slice(ccLen);
+          }
+        }
         const dialDigits = dialCode.replace(/\D/g, '');
-        const nationalNum = phoneMatch ? phoneMatch[2].replace(/\D/g, '') : fullPhone.replace(/\D/g, '');
+        const isCountryCodeField = /country\s*code|dial\s*code/i.test(`${f.label || ''} ${f.name || ''} ${f.id || ''}`);
 
         if (f.options && f.options.length > 0) {
           const matchedOpt = f.options.find((opt) => {
@@ -486,6 +505,8 @@ export const SidePanel: React.FC = () => {
           if (matchedOpt) {
             val = matchedOpt.value || matchedOpt.label;
           }
+        } else if (isCountryCodeField) {
+          val = dialCode;
         } else {
           val = nationalNum.length >= 7 && nationalNum.length <= 15 ? nationalNum : fullPhone;
         }

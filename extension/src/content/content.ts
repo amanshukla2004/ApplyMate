@@ -65,6 +65,14 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
     return false;
   }
 
+  if (message.type === 'AUTOFILL_ACTIVE_FRAME') {
+    if (window === window.top) return false;
+    executeAutofillFromProfile()
+      .then((res) => sendResponse(res))
+      .catch((err) => sendResponse({ filledCount: 0, error: err?.message }));
+    return true;
+  }
+
   if (message.type === 'SCAN_FORM') {
     handleScanForm()
       .then((res) => sendResponse(res))
@@ -551,6 +559,7 @@ async function executeAutofillFromProfile(passedProfileData?: {
 
     const values: Record<string, string> = {};
     const canonicalCounters: Record<string, number> = {};
+    let alreadyFilledCount = 0;
 
     for (const f of fields) {
       if (f.fieldType === 'file') continue;
@@ -564,6 +573,7 @@ async function executeAutofillFromProfile(passedProfileData?: {
         f.fieldType !== 'radio' &&
         (existingEl as HTMLInputElement).value.trim() !== ''
       ) {
+        alreadyFilledCount++;
         continue;
       }
 
@@ -664,11 +674,29 @@ async function executeAutofillFromProfile(passedProfileData?: {
       }
 
       if (f.canonicalField === 'PHONE') {
-        const fullPhone = profile.personal?.phone || '';
-        const phoneMatch = fullPhone.match(/^(\+\d{1,4})\s*(.*)$/);
-        const dialCode = phoneMatch ? phoneMatch[1] : '+1';
+        const fullPhone = (profile.personal?.phone || '').trim();
+        const spacedMatch = fullPhone.match(/^(\+\d{1,3})[\s-]+(.*)$/);
+        const allDigits = fullPhone.replace(/\D/g, '');
+        let dialCode = '+1';
+        let nationalNum = allDigits;
+
+        if (spacedMatch) {
+          dialCode = spacedMatch[1];
+          nationalNum = spacedMatch[2].replace(/\D/g, '');
+        } else if (fullPhone.startsWith('+')) {
+          if (allDigits.length === 12 && allDigits.startsWith('91')) {
+            dialCode = '+91';
+            nationalNum = allDigits.slice(2);
+          } else if (allDigits.length === 11 && allDigits.startsWith('1')) {
+            dialCode = '+1';
+            nationalNum = allDigits.slice(1);
+          } else if (allDigits.length > 10) {
+            const ccLen = allDigits.length - 10;
+            dialCode = `+${allDigits.slice(0, ccLen)}`;
+            nationalNum = allDigits.slice(ccLen);
+          }
+        }
         const dialDigits = dialCode.replace(/\D/g, '');
-        const nationalNum = phoneMatch ? phoneMatch[2].replace(/\D/g, '') : fullPhone.replace(/\D/g, '');
 
         if (f.options && f.options.length > 0) {
           const matchedOpt = f.options.find((opt) => {
@@ -813,6 +841,19 @@ async function executeAutofillFromProfile(passedProfileData?: {
 
     const count = Object.keys(values).length;
     if (count === 0) {
+      if (window === window.top) {
+        try {
+          const frameRes = await safeSendMessageAsync<any>({ type: 'AUTOFILL_ALL_FRAMES' });
+          if (frameRes && frameRes.filledCount > 0) {
+            if (globalToastFn) globalToastFn(`⚡ Autofilled ${frameRes.filledCount} fields!`);
+            return { filledCount: frameRes.filledCount };
+          }
+        } catch {}
+      }
+      if (alreadyFilledCount > 0) {
+        if (globalToastFn) globalToastFn(`✓ ${alreadyFilledCount} fields already filled`);
+        return { filledCount: 0 };
+      }
       if (globalToastFn) globalToastFn('No fillable fields matched', true);
       return { filledCount: 0, error: 'No fillable fields matched' };
     }

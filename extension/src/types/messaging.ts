@@ -43,6 +43,8 @@ export interface WebsiteMetadata {
 export type ExtensionMessage =
   | { type: 'PING' }
   | { type: 'PONG'; version: string }
+  | { type: 'AUTOFILL_ALL_FRAMES' }
+  | { type: 'AUTOFILL_ACTIVE_FRAME' }
   | { type: 'SCAN_FORM'; tabId?: number }
   | { type: 'FORM_SCAN_RESULT'; fields: DetectedField[]; website?: WebsiteMetadata }
   | { type: 'FILL_FIELDS'; values: Record<string, string>; tabId?: number }

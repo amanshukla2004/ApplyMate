@@ -18,14 +18,24 @@ export class DOMScanner {
     return fieldId;
   }
 
+  private querySelectorAllDeep(root: Document | ShadowRoot, selector: string): HTMLElement[] {
+    const results: HTMLElement[] = Array.from(root.querySelectorAll<HTMLElement>(selector));
+    const allNodes = root.querySelectorAll('*');
+    for (const node of Array.from(allNodes)) {
+      if (node.shadowRoot) {
+        results.push(...this.querySelectorAllDeep(node.shadowRoot, selector));
+      }
+    }
+    return results;
+  }
+
   scan(): DetectedField[] {
     this.elementRegistry.clear();
     this.counter = 0;
 
-    const elements = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]), textarea, select'
-      )
+    const elements = this.querySelectorAllDeep(
+      document,
+      'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]), textarea, select'
     );
 
     const detectedFields: DetectedField[] = [];
