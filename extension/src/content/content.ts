@@ -511,6 +511,8 @@ function initWidgetWatcher() {
   }
 }
 
+let isAutofillRunning = false;
+
 async function executeAutofillFromProfile(passedProfileData?: {
   profile?: any;
   edu?: any[];
@@ -519,13 +521,27 @@ async function executeAutofillFromProfile(passedProfileData?: {
   answers?: any[];
   projects?: any[];
 }): Promise<{ filledCount: number; error?: string }> {
+  if (isAutofillRunning) {
+    return { filledCount: 0 };
+  }
+  isAutofillRunning = true;
   try {
     let profileData = passedProfileData;
     if (!profileData || !profileData.profile) {
       try {
-        const profileRes = await safeSendMessageAsync<any>({ type: 'GET_USER_PROFILE' });
+        let profileRes = await safeSendMessageAsync<any>({ type: 'GET_USER_PROFILE' });
+        if (!profileRes) {
+          // Retry once in case MV3 service worker was waking up
+          await new Promise((r) => setTimeout(r, 150));
+          profileRes = await safeSendMessageAsync<any>({ type: 'GET_USER_PROFILE' });
+        }
         if (profileRes && profileRes.success && profileRes.data?.profile) {
           profileData = profileRes.data;
+        } else if (!profileRes) {
+          const errMsg = 'Extension disconnected — refresh this page (F5) and retry';
+          console.warn('[happlied] GET_USER_PROFILE connection failed');
+          if (globalToastFn) globalToastFn(errMsg, true);
+          return { filledCount: 0, error: errMsg };
         } else {
           const errMsg = profileRes?.error || 'Profile not found';
           console.warn('[happlied] GET_USER_PROFILE failed:', errMsg);
@@ -534,7 +550,7 @@ async function executeAutofillFromProfile(passedProfileData?: {
         }
       } catch (err: any) {
         console.warn('[happlied] GET_USER_PROFILE message error:', err);
-        if (globalToastFn) globalToastFn('Open Options to set up profile first', true);
+        if (globalToastFn) globalToastFn('Extension disconnected — refresh this page (F5) and retry', true);
         return { filledCount: 0, error: err?.message };
       }
     }
@@ -555,7 +571,9 @@ async function executeAutofillFromProfile(passedProfileData?: {
       p?.phone ||
       profile?.address?.city ||
       profile?.address?.country ||
+      profile?.links?.linkedInUrl ||
       profile?.links?.linkedin ||
+      profile?.links?.githubUrl ||
       profile?.links?.github ||
       (edu && edu.length > 0) ||
       (exp && exp.length > 0) ||
@@ -912,6 +930,8 @@ async function executeAutofillFromProfile(passedProfileData?: {
   } catch (err: any) {
     if (globalToastFn) globalToastFn('Could not fill form', true);
     return { filledCount: 0, error: err?.message };
+  } finally {
+    isAutofillRunning = false;
   }
 }
 
