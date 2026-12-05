@@ -1,3 +1,9 @@
+/*
+ * Purpose: Glassmorphic surface container card component.
+ * Main exports/functions: CardProps interface, Card component.
+ * Connections: Imported by Options views and UI surfaces; styled via components.css.
+ * Assumptions/risks: Pure presentational wrapper over HTMLDivElement.
+ */
 import React from 'react';
 
 export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {

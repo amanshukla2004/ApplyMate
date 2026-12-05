@@ -1,3 +1,9 @@
+/*
+ * Purpose: Specialized FormAdapter for LinkedIn Easy Apply modal forms (.jobs-easy-apply-form).
+ * Main exports/functions: LinkedInAdapter class (isSupported, scanForm, fillField, fillFields, getMetadata).
+ * Connections: Implements FormAdapter; uses domScanner and autofillEngine; registered in adapterRegistry.ts.
+ * Assumptions/risks: Lightweight wrapper over domScanner/autofillEngine; LinkedIn multi-step modals may dynamically mount/unmount inputs.
+ */
 import { FormAdapter } from '../FormAdapter';
 import { DetectedField, FillResult, WebsiteMetadata } from '../../types/messaging';
 import { domScanner } from '../../content/domScanner';

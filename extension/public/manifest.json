@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "happlied - AI Job Application Assistant & Career Co-Pilot",
+  "name": "happlied - Job Application Assistant",
   "version": "1.0.6",
   "description": "Intelligent, privacy-first personal job application copilot for Chrome.",
   "icons": {
@@ -12,7 +12,6 @@
   "permissions": [
     "storage",
     "sidePanel",
-    "activeTab",
     "scripting"
   ],
   "host_permissions": [

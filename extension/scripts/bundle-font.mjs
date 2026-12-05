@@ -1,3 +1,9 @@
+/*
+ * Purpose: Build-time Node script that base64-encodes DancingScript-700.woff2 into a TypeScript module for Shadow DOM pill rendering.
+ * Main exports/functions: Top-level script reading src/styles/fonts/DancingScript-700.woff2 and writing src/content/dancingScriptBase64.ts.
+ * Connections: Reads extension/src/styles/fonts/DancingScript-700.woff2; writes extension/src/content/dancingScriptBase64.ts (imported by src/content/content.ts).
+ * Assumptions/risks: Must be run from the extension/ directory; overwrites dancingScriptBase64.ts unconditionally.
+ */
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';

@@ -1,3 +1,9 @@
+/*
+ * Purpose: Defines the FormAdapter TypeScript interface implemented by all ATS-specific and generic form adapters.
+ * Main exports/functions: FormAdapter interface (name, isSupported, scanForm, fillField, fillFields, getMetadata).
+ * Connections: Imports DetectedField, FillResult, WebsiteMetadata (types/messaging.ts); implemented by all adapters in adapters/ and consumed by adapterRegistry.ts and content.ts.
+ * Assumptions/risks: Adapters run synchronously or asynchronously inside the webpage content script context only.
+ */
 import { DetectedField, FillResult, WebsiteMetadata } from '../types/messaging';
 
 export interface FormAdapter {

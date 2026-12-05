@@ -1,3 +1,9 @@
+/*
+ * Purpose: Modal dialog displaying extracted job details (email, subject, form link, questions, deadline), raw text toggle, inline editing, and AI re-extraction.
+ * Main exports/functions: SavedJobDetailModalProps interface, SavedJobDetailModal component.
+ * Connections: Imports SavedJobRecord/SavedJobType/SavedJobStatus (types/savedJob.ts), safeOpenExternalUrl/safeCopyToClipboard (utils/security.ts), and Modal/Button; rendered by SavedJobsView.tsx; sends RERUN_JOB_EXTRACTION or updates via callbacks.
+ * Assumptions/risks: Uses safeOpenExternalUrl for form links and mailto links.
+ */
 import React, { useState, useEffect } from 'react';
 import { Modal } from '../../components/ui/Modal';
 import { SavedJobRecord, SavedJobType, SavedJobStatus } from '../../types/savedJob';

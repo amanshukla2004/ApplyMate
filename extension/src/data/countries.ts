@@ -1,3 +1,9 @@
+/*
+ * Purpose: Static reference dataset and lookup helpers for ISO 3166-1 countries, common aliases, and E.164 phone dial codes.
+ * Main exports/functions: CountryItem, GLOBAL_COUNTRIES, getCountryByCode(code), getCountryByName(input), findDialCodeForCountry(countryInput).
+ * Connections: Imported by autofillEngine.ts, content.ts, SidePanel.tsx, and AddressView.tsx (or global autofill tests).
+ * Assumptions/risks: Static dataset covering major hiring countries; unlisted territories fall back to raw input values.
+ */
 export interface CountryItem {
   name: string;
   code: string; // ISO 3166-1 alpha-2

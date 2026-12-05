@@ -1,3 +1,9 @@
+/*
+ * Purpose: Defines the Zod extraction schema and TypeScript record types for Saved Jobs.
+ * Main exports/functions: SavedJobType, SavedJobStatus, ExtractionStatus, SavedJobExtractionSchema, SavedJobExtraction, SavedJobRecord.
+ * Connections: Imported by messaging.ts, jobExtractorService.ts, savedJobRepository.ts, storageService.ts, SavedJobsView.tsx, SavedJobDetailModal.tsx, Popup.tsx, and SidePanel.tsx.
+ * Assumptions/risks: Requires zod v4 compatible `.nullable().optional()` shapes when parsing untrusted LLM JSON output.
+ */
 import { z } from 'zod';
 
 export type SavedJobType = 'email' | 'form' | 'phone' | 'other';

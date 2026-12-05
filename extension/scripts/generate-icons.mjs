@@ -1,3 +1,9 @@
+/*
+ * Purpose: Node script that procedurally generates geometric rounded-square PNG icons and SVG logos in public/.
+ * Main exports/functions: crc32(buf), encodePNG(width, height, rgba), generateIcon(size), generateSvg(size).
+ * Connections: Writes icon16/32/48/128/512.png, logo.svg, favicon.svg, and favicon.png into public/ and public/icons/.
+ * Assumptions/risks: Legacy/alternative icon generator alongside generate-cursive-icons.mjs; running it overwrites cursive icons.
+ */
 import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';

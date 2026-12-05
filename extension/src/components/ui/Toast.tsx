@@ -1,3 +1,9 @@
+/*
+ * Purpose: Floating status toast notification banner rendered inside UI pages.
+ * Main exports/functions: ToastProps interface, Toast component.
+ * Connections: Imported by Options.tsx, SidePanel.tsx, and Popup.tsx.
+ * Assumptions/risks: Visibility and auto-dismiss timing are controlled by parent state.
+ */
 import React from 'react';
 
 export interface ToastProps {

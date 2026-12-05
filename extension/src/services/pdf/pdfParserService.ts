@@ -1,3 +1,9 @@
+/*
+ * Purpose: Pure client-side PDF text and hyperlink extractor powered by pdfjs-dist with a local MV3 worker and (x, y) 2-column layout reconstruction.
+ * Main exports/functions: TextItemBox, reconstructPageText(items, pageWidth), PDFParserService class (extractTextFromFile, extractText).
+ * Connections: Imports pdfjs-dist and pdfjs-dist/build/pdf.worker.mjs?url; imported by Options.tsx, OnboardingWizard.tsx, ResumeVaultView.tsx, and ResumeParser.test.ts.
+ * Assumptions/risks: No network calls; falls back to raw stream/operator decoding when pdfjs-dist worker fails (e.g. restricted environments).
+ */
 /**
  * PDFParserService — Pure client-side PDF text & hyperlink extractor powered by
  * Mozilla PDF.js (`pdfjs-dist`) with a local MV3 worker and (x, y) column-aware

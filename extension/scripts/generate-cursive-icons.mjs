@@ -1,3 +1,9 @@
+/*
+ * Purpose: Node script that procedurally rasterizes cursive "h" PNG icons and writes SVG favicon/logo assets.
+ * Main exports/functions: createPNG(width, height, getPixel), generateIcon(size), and SVG generation.
+ * Connections: Writes PNG/SVG assets to public/, public/icons/, ../happlied-resources/, and ../happlied-resources/icons/.
+ * Assumptions/risks: Expects ../happlied-resources/ to exist or be creatable; overwrites existing icon assets when executed.
+ */
 import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';

@@ -1,3 +1,9 @@
+/*
+ * Purpose: Options view for adding, editing, and deleting candidate project cards with bullet-point extraction.
+ * Main exports/functions: extractBulletPoints(text), ProjectsViewProps interface, ProjectsView component.
+ * Connections: Imports ProjectRecord (types/profile.ts) and UI primitives; rendered by Options.tsx (persisted via projectService) and tested in ResumeParser.test.ts.
+ * Assumptions/risks: Persistence is delegated to Options.tsx callbacks.
+ */
 import React, { useState } from 'react';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';

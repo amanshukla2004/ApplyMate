@@ -1,3 +1,9 @@
+/*
+ * Purpose: Reusable save-changes action bar rendered at the bottom of profile editing views.
+ * Main exports/functions: SaveBarProps interface, SaveBar component.
+ * Connections: Imports Button; imported by PersonalView, AddressView, LinksView, PreferencesView, and SkillsView.
+ * Assumptions/risks: Pure presentational component.
+ */
 import React from 'react';
 import { Button } from '../../components/ui/Button';
 

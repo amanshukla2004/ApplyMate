@@ -1,3 +1,9 @@
+/*
+ * Purpose: Matches extracted form field metadata (name, id, label, placeholder, autocomplete) against CANONICAL_FIELDS using weighted normalization, alias scoring, and negative disqualifier guards.
+ * Main exports/functions: MatchResult interface, FieldMatcher class (match static method).
+ * Connections: Imports ApplicationField and CANONICAL_FIELDS (canonicalFields.ts); imported by domScanner.ts and GoogleFormsAdapter.ts.
+ * Assumptions/risks: Heuristic scoring may still produce false positives on ambiguous short labels if not covered by explicit disqualifiers.
+ */
 import { ApplicationField, CANONICAL_FIELDS } from '../types/canonicalFields';
 
 export interface MatchResult {
@@ -267,14 +273,14 @@ export class FieldMatcher {
         // Aria label
         if (normAria === normAlias) {
           score = Math.max(score, 0.85);
-        } else if (normAria.includes(normAlias)) {
+        } else if (aliasLen > 3 && normAria.includes(normAlias)) {
           score = Math.max(score, 0.75);
         }
 
         // Placeholder
         if (normPlaceholder === normAlias) {
           score = Math.max(score, 0.70);
-        } else if (normPlaceholder.includes(normAlias)) {
+        } else if (aliasLen > 3 && normPlaceholder.includes(normAlias)) {
           score = Math.max(score, 0.60);
         }
       }

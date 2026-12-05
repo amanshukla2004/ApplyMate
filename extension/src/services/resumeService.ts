@@ -1,3 +1,9 @@
+/*
+ * Purpose: Manages PDF resume records (metadata and binary Blob data) and default-resume selection in IndexedDB.
+ * Main exports/functions: ResumeService class and singleton `resumeService` (getResumes, saveResume, deleteResume, setDefaultResume, getDefaultResume).
+ * Connections: Imports indexedDBClient/STORES (storage/indexedDB.ts) and ResumeRecord (types/profile.ts); touches IDB store 'resumes'; imported by Options.tsx, SidePanel.tsx, ResumeVaultView.tsx.
+ * Assumptions/risks: Resume records are not scoped per profileId; setDefaultResume performs sequential put() updates rather than a single atomic IDB transaction.
+ */
 import { indexedDBClient, STORES } from './storage/indexedDB';
 import { ResumeRecord } from '../types/profile';
 

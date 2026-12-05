@@ -1,3 +1,9 @@
+/*
+ * Purpose: React hook managing light/dark theme, calm mode, and document data-theme synchronization across extension UI pages.
+ * Main exports/functions: ThemeMode, useTheme().
+ * Connections: Imports chromeStorageClient from services/storage/chromeStorage.ts; listens to chrome.storage.onChanged for 'jobmate_settings'; imported by Options.tsx, SidePanel.tsx, and Popup.tsx.
+ * Assumptions/risks: Falls back to 'light' theme if chrome.storage is unavailable; relies on matchMedia in system mode.
+ */
 import { useState, useEffect } from 'react';
 
 export type ThemeMode = 'light' | 'dark' | 'system';

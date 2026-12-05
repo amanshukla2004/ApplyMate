@@ -1,3 +1,9 @@
+/*
+ * Purpose: Developer setup script that downloads Google Font .woff2 files locally and generates @font-face CSS rules to satisfy MV3 CSP.
+ * Main exports/functions: download(url, dest) and run().
+ * Connections: Writes .woff2 files and fonts.css into src/styles/fonts/ (imported by src/styles/tokens.css).
+ * Assumptions/risks: Makes outbound network requests to fonts.googleapis.com / fonts.gstatic.com when run manually; not part of the extension runtime.
+ */
 import fs from 'fs';
 import path from 'path';
 

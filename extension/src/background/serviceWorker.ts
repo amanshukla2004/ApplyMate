@@ -1,3 +1,9 @@
+/*
+ * Purpose: Manifest V3 background service worker entrypoint; initializes messaging, reconciles pending saved jobs on startup, auto-injects content scripts on install, and handles the Alt+A command.
+ * Main exports/functions: Top-level listeners for chrome.runtime.onInstalled, chrome.commands.onCommand ('autofill_active_form'), and startup reconciliation IIFE.
+ * Connections: Imports MessageRouter (messageRouter.ts), TabManager (tabManager.ts), profileService, answerService, projectService, savedJobRepository, JobExtractorService; sends EXECUTE_AUTOFILL_SHORTCUT to content.ts via chrome.tabs.sendMessage. Touches IDB stores via services and saved_jobs.
+ * Assumptions/risks: MV3 service worker is ephemeral and may terminate mid-async; startup reconciliation heals pending saved_jobs, but onCommand uses tabs.sendMessage without a timeout.
+ */
 /**
  * serviceWorker — MV3 background service worker entry point; configures side panel
  * behavior, keyboard shortcut (`Alt+A`) autofill triggers, and message routing.
@@ -46,7 +52,7 @@ chrome.runtime.onInstalled.addListener(async () => {
       for (const tab of openTabs) {
         if (tab.id) {
           chrome.scripting.executeScript({
-            target: { tabId: tab.id },
+            target: { tabId: tab.id, allFrames: true },
             files: ['content.js'],
           }).catch(() => {
             // ignore restricted pages (e.g. chrome web store)

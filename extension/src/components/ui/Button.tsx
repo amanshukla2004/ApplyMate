@@ -1,3 +1,9 @@
+/*
+ * Purpose: Reusable styled button primitive supporting primary, soft, ghost, and danger variants plus sizes.
+ * Main exports/functions: ButtonProps interface, Button component.
+ * Connections: Imported across Options.tsx, Popup.tsx, SidePanel.tsx, OnboardingWizard.tsx, AiImportCard.tsx, and Options views.
+ * Assumptions/risks: Pure presentational wrapper over HTMLButtonElement.
+ */
 import React from 'react';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {

@@ -1,3 +1,9 @@
+/*
+ * Purpose: Renders the inline SVG brand mark for happlied across UI surfaces.
+ * Main exports/functions: ApplyMateLogoProps interface, ApplyMateLogo component.
+ * Connections: Imported by Options.tsx, Popup.tsx, and SidePanel.tsx; uses no storage or messaging.
+ * Assumptions/risks: Pure presentational component.
+ */
 import React from 'react';
 
 /**

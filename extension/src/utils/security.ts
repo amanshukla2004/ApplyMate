@@ -1,3 +1,9 @@
+/*
+ * Purpose: Provides client-side security utilities for safe external URL opening, defensive clipboard copying, and input length bounding.
+ * Main exports/functions: safeOpenExternalUrl(url), safeCopyToClipboard(text), boundTextInput(text, maxLength).
+ * Connections: Imported by SavedJobDetailModal.tsx, SavedJobsView.tsx, jobExtractorService.ts, and schema.ts.
+ * Assumptions/risks: Other UI components (e.g. SidePanel.tsx) occasionally call window.open or navigator.clipboard.writeText directly instead of using these helpers.
+ */
 /**
  * Security & Hardening Utilities for HapplyMate
  * 

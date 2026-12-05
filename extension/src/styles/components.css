@@ -1,3 +1,9 @@
+/*
+ * Purpose: Design-system component styles for buttons, inputs, cards, modals, badges, and dark-mode select option contrast.
+ * Main exports/functions: CSS classes (.top, .btn, .in, .card, .modal, .pill, .choice, etc.).
+ * Connections: Imported by src/styles/globals.css; relies on CSS variables defined in src/styles/tokens.css.
+ * Assumptions/risks: Loaded only inside extension UI pages (popup, sidepanel, options), not injected into host web pages.
+ */
 /* Layout & Shell */
 .top {
   position: relative;

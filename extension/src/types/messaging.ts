@@ -1,3 +1,9 @@
+/*
+ * Purpose: Declares typed IPC message contracts and payload interfaces exchanged between UI surfaces, background service worker, and content scripts.
+ * Main exports/functions: SelectOption, DetectedField, FillResult, WebsiteMetadata, ExtensionMessage, MessageResponse.
+ * Connections: Imports ApplicationField from canonicalFields.ts and SavedJobRecord from savedJob.ts; imported by messageRouter.ts, serviceWorker.ts, content.ts, adapters, Popup.tsx, SidePanel.tsx, and Options.tsx.
+ * Assumptions/risks: Some runtime messages (e.g. EXECUTE_AUTOFILL_SHORTCUT, AUTOFILL_ALL_FRAMES, PROFILE_UPDATED, HAPPLIED_DATA_UPDATED) are used in code without all variants strictly enforced in ExtensionMessage.
+ */
 import { ApplicationField } from './canonicalFields';
 import { SavedJobRecord } from './savedJob';
 
@@ -76,7 +82,9 @@ export type ExtensionMessage =
   | { type: 'GET_ALL_SAVED_JOBS' }
   | { type: 'UPDATE_SAVED_JOB'; id: string; partial: Partial<SavedJobRecord> }
   | { type: 'DELETE_SAVED_JOB'; id: string }
-  | { type: 'RERUN_JOB_EXTRACTION'; id: string };
+  | { type: 'RERUN_JOB_EXTRACTION'; id: string }
+  | { type: 'PROFILE_UPDATED' }
+  | { type: 'HAPPLIED_DATA_UPDATED' };
 
 export type MessageResponse<T = unknown> = {
   success: boolean;

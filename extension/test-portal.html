@@ -1,3 +1,9 @@
+<!--
+  Purpose: Standalone mock job application HTML form inside extension/ for manual and automated autofill testing.
+  Main elements/exports: Standard HTML form (#job-application-form) with personal, address, links, education, work authorization, and resume inputs plus a local submit handler.
+  Connections: Not imported by runtime bundles; opened directly in Chrome or served locally for manual/Playwright autofill verification.
+  Assumptions/risks: Plain HTML form without React/Shadow DOM; does not test framework-controlled input state on its own.
+-->
 <!DOCTYPE html>
 <html lang="en">
   <head>

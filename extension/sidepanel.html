@@ -1,3 +1,9 @@
+<!--
+  Purpose: HTML entrypoint for the persistent happlied Chrome Side Panel copilot.
+  Main elements/exports: Mounts React root (#root) via /src/sidepanel/main.tsx.
+  Connections: Loaded as side_panel.default_path declared in public/manifest.json; imports src/sidepanel/main.tsx (which mounts SidePanel.tsx and styles/globals.css).
+  Assumptions/risks: Remains open across tab switches; relies on chrome.runtime messaging and storage listeners to stay synced with the active tab.
+-->
 <!DOCTYPE html>
 <html lang="en" data-theme="light">
   <head>

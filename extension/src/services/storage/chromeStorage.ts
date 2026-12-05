@@ -1,3 +1,9 @@
+/*
+ * Purpose: Async wrapper around chrome.storage.local (with localStorage fallback) for managing AppSettings under key 'jobmate_settings'.
+ * Main exports/functions: DEFAULT_SETTINGS, ChromeStorageClient class and singleton `chromeStorageClient` (getSettings, saveSettings, clearSettings).
+ * Connections: Imports AppSettings (types/profile.ts); imported by aiConfig.ts, aiService.ts, jobExtractorService.ts, storageService.ts, useTheme.ts, Options.tsx, SettingsView.tsx.
+ * Assumptions/risks: saveSettings performs read-modify-write without locking; localStorage fallback in non-extension contexts stores settings unencrypted as JSON.
+ */
 /**
  * chromeStorageClient — Wrapper around `chrome.storage.local` for extension settings
  * (theme, AI provider/model, API keys) with localStorage fallback.
@@ -17,6 +23,8 @@ const DEFAULT_SETTINGS: AppSettings = {
 const SETTINGS_KEY = 'jobmate_settings';
 
 export class ChromeStorageClient {
+  private writeQueue: Promise<unknown> = Promise.resolve();
+
   private hasChromeStorage(): boolean {
     return typeof chrome !== 'undefined' && !!chrome?.storage?.local;
   }
@@ -52,6 +60,12 @@ export class ChromeStorageClient {
   }
 
   async saveSettings(settings: Partial<AppSettings>): Promise<AppSettings> {
+    const run = this.writeQueue.then(() => this.performSaveSettings(settings));
+    this.writeQueue = run.catch(() => {});
+    return run;
+  }
+
+  private async performSaveSettings(settings: Partial<AppSettings>): Promise<AppSettings> {
     const current = await this.getSettings();
     const updated = { ...current, ...settings };
 
@@ -69,7 +83,8 @@ export class ChromeStorageClient {
     }
 
     try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(updated));
+      const { aiApiKey: _omitted, ...safeForLocalStorage } = updated;
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(safeForLocalStorage));
     } catch {
       // Ignore fallback errors
     }

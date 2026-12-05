@@ -1,3 +1,9 @@
+/*
+ * Purpose: Specialized FormAdapter for Oracle Cloud HCM Candidate Experience portals, handling Oracle JET custom components (oj-select-single, oj-combobox-one, .oj-radioset) and numeric pay sanitization.
+ * Main exports/functions: OracleCloudAdapter class (isSupported, scanForm, fillField, fillFields, getMetadata).
+ * Connections: Implements FormAdapter; uses domScanner and autofillEngine; registered in adapterRegistry.ts.
+ * Assumptions/risks: Oracle JET popup listboxes render asynchronously; click/input simulation assumes JET DOM structure.
+ */
 import { FormAdapter } from '../FormAdapter';
 import { DetectedField, FillResult, WebsiteMetadata } from '../../types/messaging';
 import { domScanner } from '../../content/domScanner';

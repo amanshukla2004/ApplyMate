@@ -1,3 +1,9 @@
+/*
+ * Purpose: Manages job application pipeline CRUD, URL/company deduplication, ATS platform detection, auth-page filtering, statistics, and RFC 4180 CSV export.
+ * Main exports/functions: ApplicationService class and singleton `applicationService` (getApplications, saveApplication, updateStatus, deleteApplication, getStats, exportToCSV, isAuthOrLoginPage, isInvalidJobTitle, detectPlatformFromUrl).
+ * Connections: Imports indexedDBClient/STORES (storage/indexedDB.ts) and ApplicationRecord/ApplicationStatus (types/profile.ts); imported by messageRouter.ts, Popup.tsx, SidePanel.tsx, Options.tsx, PipelineView.tsx.
+ * Assumptions/risks: Application records are global (not profile-scoped); CSV export quotes cells via escapeCsvCell.
+ */
 import { indexedDBClient, STORES } from './storage/indexedDB';
 import { ApplicationRecord, ApplicationStatus } from '../types/profile';
 
@@ -108,7 +114,7 @@ export class ApplicationService {
     try {
       const parsed = new URL(trimmed);
       // Strip tracking params while preserving job-identifying query params (gh_jid, jobId, jk, etc.)
-      const trackingParams = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'fbclid', 'gclid', 'ref', 'source'];
+      const trackingParams = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'fbclid', 'gclid', 'ref', 'source', 'gh_src'];
       trackingParams.forEach((p) => parsed.searchParams.delete(p));
       const query = parsed.searchParams.toString();
       const path = parsed.pathname.replace(/\/+$/, '');

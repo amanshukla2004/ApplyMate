@@ -1,3 +1,9 @@
+/*
+ * Purpose: Defines TypeScript domain models for candidate profiles, education, experience, skills, resumes, projects, certificates, answers, applications, and settings.
+ * Main exports/functions: PersonalInfo, AddressInfo, ProfessionalLinks, JobPreferences, UserProfile, ProfileMeta, EducationRecord, ExperienceRecord, SkillItem, ResumeRecord, ProjectRecord, CertificateRecord, SavedAnswer, ApplicationRecord, AppSettings.
+ * Connections: Imported by profileService.ts, storageService.ts, aiService.ts, applicationService.ts, answerService.ts, projectService.ts, resumeService.ts, content.ts, Popup.tsx, SidePanel.tsx, Options.tsx, and views.
+ * Assumptions/risks: Optional fields may be undefined in older IndexedDB/backup records; ResumeRecord stores binary Blob objects in IndexedDB.
+ */
 export interface PersonalInfo {
   firstName: string;
   middleName?: string;

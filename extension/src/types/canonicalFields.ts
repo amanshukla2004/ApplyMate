@@ -1,3 +1,9 @@
+/*
+ * Purpose: Defines all canonical job application field IDs (ApplicationField) and their metadata/alias dictionary (CANONICAL_FIELDS).
+ * Main exports/functions: ApplicationField type union, FieldCategory, FieldDataType, CanonicalFieldDefinition, CANONICAL_FIELDS.
+ * Connections: Imported by fieldMatcher.ts, messaging.ts, GoogleFormsAdapter.ts, GreenhouseAdapter.ts, OracleCloudAdapter.ts, WorkdayAdapter.ts, ZohoRecruitAdapter.ts, content.ts, and SidePanel.tsx.
+ * Assumptions/risks: Adding a new canonical field requires updating resolveCanonicalValue in content.ts and resolveProfileValue in SidePanel.tsx; broad aliases rely on negative guards in FieldMatcher.
+ */
 export type ApplicationField =
   | 'PREFIX'
   | 'FIRST_NAME'

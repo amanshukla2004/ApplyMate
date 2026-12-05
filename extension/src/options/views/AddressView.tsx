@@ -1,3 +1,9 @@
+/*
+ * Purpose: Options view for editing candidate street address, city, state/province, country, and postal code.
+ * Main exports/functions: AddressViewProps interface, AddressView component.
+ * Connections: Imports AddressInfo (types/profile.ts), GLOBAL_COUNTRIES, getSubdivisionsForCountry, SaveBar, and UI primitives; rendered by Options.tsx.
+ * Assumptions/risks: Persistence is delegated to Options.tsx via onChange/onSave callbacks.
+ */
 import React, { useMemo } from 'react';
 import { Card } from '../../components/ui/Card';
 import { AddressInfo } from '../../types/profile';

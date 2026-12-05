@@ -1,3 +1,9 @@
+/*
+ * Purpose: High-level backup export, sanitized JSON import (with prototype-pollution stripping), and complete local data wipe across IndexedDB and chrome.storage.local.
+ * Main exports/functions: ExportData interface, StorageService class and singleton `storageService` (exportAllData, importAllData, wipeAllData).
+ * Connections: Imports indexedDBClient/STORES, chromeStorageClient, savedJobRepository; touches all 9 IDB stores plus chrome.storage.local keys 'jobmate_settings' and 'applymate_certificates'; imported by Options.tsx and SettingsView.tsx.
+ * Assumptions/risks: importAllData strips aiApiKey on export and sanitizes __proto__/constructor/prototype on import, but merges into existing stores without clearing them first and hardcodes profile id 'default-profile' when profile.id is missing.
+ */
 /**
  * storageService — High-level backup export, validated JSON import, and full data wipe
  * across IndexedDB and `chrome.storage.local`.
@@ -5,7 +11,7 @@
  */
 import { indexedDBClient, STORES } from './indexedDB';
 import { chromeStorageClient } from './chromeStorage';
-import { profileService } from '../profileService';
+import { profileService, ProfileMeta } from '../profileService';
 import {
   UserProfile,
   EducationRecord,
@@ -24,6 +30,9 @@ export interface ExportData {
   exportedAt: string;
   version: string;
   profile: UserProfile | null;
+  profiles?: UserProfile[];
+  profilesMeta?: ProfileMeta[];
+  activeProfileId?: string;
   education: EducationRecord[];
   experience: ExperienceRecord[];
   skills: SkillItem[];
@@ -48,6 +57,10 @@ export class StorageService {
     const applications = await indexedDBClient.getAll<ApplicationRecord>(STORES.APPLICATIONS);
     const savedJobs = await indexedDBClient.getAll<SavedJobRecord>(STORES.SAVED_JOBS);
     const settings = await chromeStorageClient.getSettings();
+    const [profilesMeta, activeProfileId] = await Promise.all([
+      profileService.listProfiles(),
+      profileService.getActiveProfileId(),
+    ]);
 
     // Fetch certificates
     let certificates: CertificateRecord[] = [];
@@ -83,6 +96,9 @@ export class StorageService {
       exportedAt: new Date().toISOString(),
       version: '1.0.0',
       profile: profiles[0] || null,
+      profiles,
+      profilesMeta,
+      activeProfileId,
       education,
       experience,
       skills,
@@ -141,11 +157,23 @@ export class StorageService {
       throw new Error('Invalid import data format: expected a JSON backup object.');
     }
     const safeData = this.sanitizePayload(data);
+    const currentActiveId = await profileService.getActiveProfileId();
 
     // Pre-validate and normalize all sections before writing to storage
+    const normalizedProfiles: UserProfile[] = Array.isArray(safeData.profiles)
+      ? safeData.profiles
+          .filter((p): p is UserProfile => Boolean(p && typeof p === 'object' && !Array.isArray(p)))
+          .map((p) => ({ ...p, id: typeof p.id === 'string' && p.id.trim() ? p.id : currentActiveId }))
+      : [];
     const normalizedProfile =
       safeData.profile && typeof safeData.profile === 'object' && !Array.isArray(safeData.profile)
-        ? { ...safeData.profile, id: 'default-profile' }
+        ? {
+            ...safeData.profile,
+            id:
+              typeof safeData.profile.id === 'string' && safeData.profile.id.trim()
+                ? safeData.profile.id
+                : currentActiveId,
+          }
         : null;
     const normalizedEdu = this.ensureRecordList<EducationRecord>(safeData.education, 'edu-imp');
     const normalizedExp = this.ensureRecordList<ExperienceRecord>(safeData.experience, 'exp-imp');
@@ -165,8 +193,26 @@ export class StorageService {
         ? safeData.settings
         : null;
 
-    if (normalizedProfile) {
+    if (normalizedProfiles.length > 0) {
+      for (const p of normalizedProfiles) {
+        await indexedDBClient.put(STORES.PROFILES, p);
+      }
+    } else if (normalizedProfile) {
       await indexedDBClient.put(STORES.PROFILES, normalizedProfile);
+    }
+
+    if (Array.isArray(safeData.profilesMeta) && safeData.profilesMeta.length > 0) {
+      const validMeta = safeData.profilesMeta.filter(
+        (m): m is ProfileMeta => Boolean(m && typeof m === 'object' && typeof m.id === 'string' && m.id.trim())
+      );
+      if (validMeta.length > 0 && typeof chrome !== 'undefined' && chrome.storage?.local) {
+        await new Promise<void>((resolve) => {
+          chrome.storage.local.set({ happlied_profiles_meta: validMeta }, () => resolve());
+        });
+      }
+    }
+    if (typeof safeData.activeProfileId === 'string' && safeData.activeProfileId.trim()) {
+      await profileService.setActiveProfileId(safeData.activeProfileId);
     }
     for (const item of normalizedEdu) {
       await indexedDBClient.put(STORES.EDUCATION, item);
@@ -197,7 +243,9 @@ export class StorageService {
       }
     }
     for (const item of normalizedResumes) {
-      await indexedDBClient.put(STORES.RESUMES, item);
+      const existing = await indexedDBClient.getById<ResumeRecord>(STORES.RESUMES, item.id);
+      const toSave = existing?.blobData && !item.blobData ? { ...item, blobData: existing.blobData } : item;
+      await indexedDBClient.put(STORES.RESUMES, toSave);
     }
     for (const item of normalizedProjects) {
       await indexedDBClient.put(STORES.PROJECTS, item);

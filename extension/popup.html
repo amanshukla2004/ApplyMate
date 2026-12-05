@@ -1,3 +1,9 @@
+<!--
+  Purpose: HTML entrypoint for the happlied toolbar popup window.
+  Main elements/exports: Mounts React root (#root) via /src/popup/main.tsx with fixed 360px popup dimensions.
+  Connections: Loaded as action.default_popup declared in public/manifest.json; imports src/popup/main.tsx (which mounts Popup.tsx and styles/globals.css).
+  Assumptions/risks: Popup closes automatically when focus leaves it; long async operations must be delegated to the background service worker.
+-->
 <!DOCTYPE html>
 <html lang="en" data-theme="light">
   <head>

@@ -1,3 +1,9 @@
+/*
+ * Purpose: Framework-resilient DOM field populator supporting text/textarea inputs (via native prototype setters), selects (including ISO subdivision and country-code matching), checkboxes, radios, and Zoho Lyte components.
+ * Main exports/functions: AutofillEngine class and singleton `autofillEngine` (fillField, fillFields, highlightField).
+ * Connections: Imports FillResult (messaging.ts), domScanner (domScanner.ts), and matchSubdivisionOption (subdivisions.ts); imported by GenericAdapter, GreenhouseAdapter, LeverAdapter, AshbyAdapter, WorkdayAdapter, ZohoRecruitAdapter, OracleCloudAdapter, LinkedInAdapter.
+ * Assumptions/risks: Returns FILE_INPUT_SECURITY_RESTRICTION for file inputs; relies on domScanner element registry IDs remaining valid between scan and fill.
+ */
 import { FillResult } from '../types/messaging';
 import { domScanner } from './domScanner';
 import { matchSubdivisionOption } from '../data/subdivisions';
@@ -14,7 +20,7 @@ export class AutofillEngine {
       };
     }
 
-    if (!document.body.contains(el)) {
+    if (!el.isConnected) {
       return {
         fieldId,
         success: false,
@@ -41,11 +47,27 @@ export class AutofillEngine {
       }
 
       if (tagName === 'SELECT') {
-        this.fillSelect(el as HTMLSelectElement, value);
+        const ok = this.fillSelect(el as HTMLSelectElement, value);
+        if (!ok) {
+          return {
+            fieldId,
+            success: false,
+            message: `No matching option found for "${value}"`,
+            errorCode: 'OPTION_NOT_FOUND',
+          };
+        }
       } else if (type === 'checkbox') {
         this.fillCheckbox(el as HTMLInputElement, value);
       } else if (type === 'radio') {
-        this.fillRadio(el as HTMLInputElement, value);
+        const ok = this.fillRadio(el as HTMLInputElement, value);
+        if (!ok) {
+          return {
+            fieldId,
+            success: false,
+            message: `No matching radio option for "${value}"`,
+            errorCode: 'OPTION_NOT_FOUND',
+          };
+        }
       } else if (type === 'file') {
         // Direct silent file upload is prohibited by browser security
         return {
@@ -154,7 +176,7 @@ export class AutofillEngine {
     }
   }
 
-  private fillSelect(select: HTMLSelectElement, targetValue: string): void {
+  private fillSelect(select: HTMLSelectElement, targetValue: string): boolean {
     const normTarget = targetValue.toLowerCase().trim();
     const normTargetNoDot = normTarget.replace(/\./g, '');
     let matchedIndex = -1;
@@ -296,10 +318,18 @@ export class AutofillEngine {
     }
 
     if (matchedIndex !== -1) {
-      select.selectedIndex = matchedIndex;
-      select.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
-      select.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }));
+      const matchedOpt = select.options[matchedIndex];
+      const selectDescriptor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+      if (selectDescriptor && selectDescriptor.set && matchedOpt) {
+        selectDescriptor.set.call(select, matchedOpt.value);
+      } else {
+        select.selectedIndex = matchedIndex;
+      }
+      select.dispatchEvent(new Event('input', { bubbles: true, cancelable: true, composed: true }));
+      select.dispatchEvent(new Event('change', { bubbles: true, cancelable: true, composed: true }));
+      return true;
     }
+    return false;
   }
 
   private fillCheckbox(input: HTMLInputElement, value: string): void {
@@ -309,14 +339,16 @@ export class AutofillEngine {
     }
   }
 
-  private fillRadio(input: HTMLInputElement, value: string): void {
+  private fillRadio(input: HTMLInputElement, value: string): boolean {
     const normVal = value.toLowerCase().trim();
     const radioVal = input.value.toLowerCase().trim();
     const isYesMatch = ['yes', 'true', '1'].includes(normVal) && ['yes', 'true', '1'].includes(radioVal);
     const isNoMatch = ['no', 'false', '0'].includes(normVal) && ['no', 'false', '0'].includes(radioVal);
     if (radioVal === normVal || isYesMatch || isNoMatch) {
       input.click();
+      return true;
     }
+    return false;
   }
 
   private highlightElement(el: HTMLElement): void {

@@ -1,3 +1,9 @@
+/*
+ * Purpose: Options view for uploading PDF resumes, setting the active/default resume, downloading, and deleting stored resumes.
+ * Main exports/functions: ResumeVaultViewProps interface, ResumeVaultView component.
+ * Connections: Imports ResumeRecord (types/profile.ts) and UI primitives; rendered by Options.tsx (persisted via resumeService) and tested in AiImportFlow.test.tsx.
+ * Assumptions/risks: Resume records are stored globally in IDB 'resumes' store (not profile-scoped).
+ */
 import React, { useRef, useState } from 'react';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';

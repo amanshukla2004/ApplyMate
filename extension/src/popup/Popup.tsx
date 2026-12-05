@@ -1,3 +1,9 @@
+/*
+ * Purpose: Toolbar popup UI displaying profile readiness, quick autofill trigger, SidePanel/Options launchers, and Quick Save Job / Save Active Tab actions.
+ * Main exports/functions: Popup React component.
+ * Connections: Imports profileService, projectService, applicationService, savedJobRepository, JobExtractorService, useTheme, UI components; sends SCAN_FORM, FILL_FIELDS, OPEN_SIDE_PANEL, OPEN_OPTIONS, RERUN_JOB_EXTRACTION, and chrome.tabs.sendMessage to active tab. Touches IDB via services.
+ * Assumptions/risks: Reads response?.fields on SCAN_FORM instead of response?.data?.fields, and sends FILL_FIELDS with payload:{...} instead of values:{...}; popup closes if user switches focus.
+ */
 import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard,
@@ -154,8 +160,9 @@ export const Popup: React.FC = () => {
                 if (chrome.runtime?.lastError) {
                   return;
                 }
-                if (response?.fields && Array.isArray(response.fields)) {
-                  setDetectedCount(response.fields.length);
+                const fields = response?.data?.fields ?? response?.fields;
+                if (Array.isArray(fields)) {
+                  setDetectedCount(fields.length);
                 }
               });
             }
@@ -216,11 +223,8 @@ export const Popup: React.FC = () => {
         chrome.tabs.sendMessage(
           tab.id,
           {
-            type: 'FILL_FIELDS',
-            payload: {
-              fieldValues: {},
-              profilePayload,
-            },
+            type: 'EXECUTE_AUTOFILL_SHORTCUT',
+            data: profilePayload,
           },
           (response) => {
             if (chrome.runtime?.lastError) {
@@ -597,7 +601,7 @@ export const Popup: React.FC = () => {
           <Sparkles size={13} style={{ color: detectedCount > 0 ? '#10B981' : 'var(--text-secondary)', flexShrink: 0 }} />
           <span>
             {detectedCount > 0
-              ? `Form detected • ${detectedCount} fields ready`
+              ? `${detectedCount} field${detectedCount === 1 ? '' : 's'} detected • Ready to autofill`
               : isWebPage
               ? 'No form fields detected'
               : 'Open any job post or application'}

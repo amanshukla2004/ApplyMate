@@ -1,3 +1,9 @@
+/*
+ * Purpose: Form field wrapper displaying a label, optional required mark, control children, hint, and validation error.
+ * Main exports/functions: FieldProps interface, Field component.
+ * Connections: Imported by Options views (PersonalView, AddressView, LinksView, PreferencesView, etc.).
+ * Assumptions/risks: Pure presentational layout component.
+ */
 import React from 'react';
 
 export interface FieldProps {

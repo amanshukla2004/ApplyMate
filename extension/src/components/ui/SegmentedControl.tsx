@@ -1,3 +1,9 @@
+/*
+ * Purpose: Generic segmented tab selector control rendered with `.seg` styling.
+ * Main exports/functions: SegmentedOption interface, SegmentedControlProps interface, SegmentedControl component.
+ * Connections: Imported by SidePanel.tsx and Options views.
+ * Assumptions/risks: Pure presentational button group.
+ */
 export interface SegmentedOption<T extends string> {
   value: T;
   label: string;

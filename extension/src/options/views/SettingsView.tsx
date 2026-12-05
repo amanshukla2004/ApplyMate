@@ -1,3 +1,9 @@
+/*
+ * Purpose: Options view for configuring AI toggle, provider (Groq/Gemini), BYOK API key, model selection, UI/sound/theme toggles, JSON backup export/import, and full data wipe.
+ * Main exports/functions: SettingsViewProps interface, SettingsView component.
+ * Connections: Imports AppSettings (types/profile.ts), aiConfig helpers, storageService, chromeStorageClient, and UI primitives; rendered by Options.tsx; touches chrome.storage.local ('jobmate_settings') via chromeStorageClient and all stores via storageService.
+ * Assumptions/risks: API key is stored in plain text inside chrome.storage.local ('jobmate_settings'); calls fetchAvailableModels (network request to Groq/Gemini) when user clicks model refresh.
+ */
 import React, { useState, useRef, useEffect } from 'react';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';

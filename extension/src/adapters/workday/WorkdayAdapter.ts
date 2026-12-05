@@ -1,3 +1,9 @@
+/*
+ * Purpose: Specialized FormAdapter for Workday Career Portals (*.myworkdayjobs.com), handling data-automation-id attributes, multi-step wizard detection, and custom listbox/search prompt buttons.
+ * Main exports/functions: WorkdayAdapter class (isSupported, getCurrentStepTitle, scanForm, fillField, fillFields, getMetadata).
+ * Connections: Implements FormAdapter; uses domScanner, autofillEngine, and matchSubdivisionOption (data/subdivisions.ts); registered in adapterRegistry.ts and queried by content.ts.
+ * Assumptions/risks: Custom Workday button dropdowns open asynchronous portal popups; relies on DOM polling/timeouts and data-automation-id conventions.
+ */
 import { FormAdapter } from '../FormAdapter';
 import { DetectedField, FillResult, WebsiteMetadata } from '../../types/messaging';
 import { domScanner } from '../../content/domScanner';

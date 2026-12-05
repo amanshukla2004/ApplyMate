@@ -1,3 +1,9 @@
+/*
+ * Purpose: Pre-release Node verification script validating dist/ build outputs, manifest.json fields, icons, bundle size budgets, and .zip packages.
+ * Main exports/functions: Top-level checks invoked via `npm run release:check`.
+ * Connections: Reads dist/manifest.json, dist/*, public/icons/*, and applymate.zip / happlymate.zip; does not run inside the browser.
+ * Assumptions/risks: Checks applymate.zip and happlymate.zip (not happlied.zip) and asserts dist/ exists from a prior `npm run build`.
+ */
 /**
  * HapplyMate Production Release Verification Script
  * Validates manifest, build artifacts, icons, bundle budgets, and ZIP structure.

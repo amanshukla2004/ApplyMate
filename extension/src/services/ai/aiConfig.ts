@@ -1,3 +1,9 @@
+/*
+ * Purpose: Centralizes supported AI provider constants, model ID sanitization/resolution, API key prefix detection, timeout-wrapped fetch, and model discovery for Groq/Gemini.
+ * Main exports/functions: SupportedAiProvider, DEFAULT_AI_MODELS, sanitizeModelId, resolveAiModel, detectProviderFromApiKey, isModelDeprecationError, fetchWithTimeout, fetchAvailableModels.
+ * Connections: Imported by aiService.ts, jobExtractorService.ts, SettingsView.tsx, and AiConfig.test.ts.
+ * Assumptions/risks: Makes direct HTTPS requests to api.groq.com and generativelanguage.googleapis.com when user supplies a BYOK API key; Gemini API key is passed in URL query param (`?key=`) per Google REST API convention.
+ */
 export type SupportedAiProvider = 'groq' | 'gemini';
 
 export const DEFAULT_AI_MODELS: Record<SupportedAiProvider, string> = {

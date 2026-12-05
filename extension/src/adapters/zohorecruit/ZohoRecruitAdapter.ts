@@ -1,3 +1,9 @@
+/*
+ * Purpose: Specialized FormAdapter for Zoho Recruit career portals (zohorecruit.*, zohopublic.*, recruit.zoho.*), handling rec_form_* rows, Crux/Lyte web components, salutation selects, and social fields.
+ * Main exports/functions: ZohoRecruitAdapter class (isSupported, scanForm, fillField, fillFields, getMetadata).
+ * Connections: Implements FormAdapter; uses domScanner, autofillEngine, and LabelExtractor; registered in adapterRegistry.ts.
+ * Assumptions/risks: Relies on Zoho Crux/Lyte wrapper attributes (cx-prop-label, data-zcqa) and ignores dropdown search filters.
+ */
 import { FormAdapter } from '../FormAdapter';
 import { DetectedField, FillResult, WebsiteMetadata } from '../../types/messaging';
 import { domScanner } from '../../content/domScanner';
@@ -16,7 +22,7 @@ export class ZohoRecruitAdapter implements FormAdapter {
       u.includes('.zoho.in') ||
       u.includes('.zoho.com') ||
       !!doc.querySelector(
-        'form[action*="zohorecruit"], [id*="rec-form_"], [id*="rec_form_"], [class*="crc-"], [class*="rec-"], [class*="cw-"], crux-text-component, crux-phone-component, crux-email-component, crux-picklist-component, [action*="recruit"]'
+        'form[action*="zohorecruit"], [id*="rec-form_"], [id*="rec_form_"], [class*="crc-"], crux-text-component, crux-phone-component, crux-email-component, crux-picklist-component, [action*="recruit"]'
       )
     );
   }

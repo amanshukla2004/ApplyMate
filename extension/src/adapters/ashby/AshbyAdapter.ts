@@ -1,3 +1,9 @@
+/*
+ * Purpose: Specialized FormAdapter for Ashby ATS job application portals (jobs.ashbyhq.com and embedded Ashby forms).
+ * Main exports/functions: AshbyAdapter class (isSupported, scanForm, fillField, fillFields, getMetadata).
+ * Connections: Implements FormAdapter; uses domScanner and autofillEngine; registered in adapterRegistry.ts.
+ * Assumptions/risks: Relies on Ashby DOM class/attribute conventions and React synthetic event propagation in autofillEngine.
+ */
 import { FormAdapter } from '../FormAdapter';
 import { DetectedField, FillResult, WebsiteMetadata } from '../../types/messaging';
 import { domScanner } from '../../content/domScanner';

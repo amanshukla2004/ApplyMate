@@ -1,3 +1,9 @@
+/*
+ * Purpose: Resolves human-readable labels for form inputs using a multi-stage fallback pipeline (aria-label, Zoho/Crux attributes, aria-labelledby, Google Forms headings, <label>, ancestor/sibling traversal, placeholder, and identifier formatting).
+ * Main exports/functions: LabelExtractor class (extractLabel, isInvalidPlaceholder, cleanLabel).
+ * Connections: Imported by domScanner.ts, GoogleFormsAdapter.ts, and ZohoRecruitAdapter.ts.
+ * Assumptions/risks: Assumes common ATS DOM patterns; deep ancestor traversal (up to depth 10) can occasionally pick up container headings if intermediate wrappers lack labels.
+ */
 export class LabelExtractor {
   /**
    * Extracts the most accurate human-readable label for a given form element.

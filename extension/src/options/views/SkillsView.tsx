@@ -1,3 +1,9 @@
+/*
+ * Purpose: Options view for adding, categorizing, filtering, and deleting candidate technical and professional skills.
+ * Main exports/functions: SkillsViewProps interface, SkillsView component.
+ * Connections: Imports SkillItem/SkillCategory (types/profile.ts), SaveBar, and UI primitives; rendered by Options.tsx (persisted via profileService).
+ * Assumptions/risks: Persistence is delegated to Options.tsx callbacks.
+ */
 import React, { useState, useMemo } from 'react';
 import { Card } from '../../components/ui/Card';
 import { Chip } from '../../components/ui/Chip';

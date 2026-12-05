@@ -1,3 +1,9 @@
+/*
+ * Purpose: Glassmorphic surface utility styles for UI cards and panels.
+ * Main exports/functions: CSS classes (.backdrop, .glass).
+ * Connections: Imported by src/styles/globals.css; uses variables from src/styles/tokens.css.
+ * Assumptions/risks: Hides .backdrop in the current clean minimalist theme.
+ */
 .backdrop {
   display: none !important;
 }

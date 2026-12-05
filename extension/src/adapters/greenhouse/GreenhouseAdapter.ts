@@ -1,3 +1,9 @@
+/*
+ * Purpose: Specialized FormAdapter for Greenhouse job boards (boards.greenhouse.io, job-boards.greenhouse.io, and embedded Greenhouse forms).
+ * Main exports/functions: GreenhouseAdapter class (isSupported, scanForm, fillField, fillFields, getMetadata).
+ * Connections: Implements FormAdapter; uses domScanner and autofillEngine; registered in adapterRegistry.ts.
+ * Assumptions/risks: Custom React-Select/Choices dropdowns on newer Greenhouse boards may require special DOM interaction beyond standard <select>.
+ */
 import { FormAdapter } from '../FormAdapter';
 import { DetectedField, FillResult, WebsiteMetadata } from '../../types/messaging';
 import { domScanner } from '../../content/domScanner';

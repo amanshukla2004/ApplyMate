@@ -1,3 +1,9 @@
+/*
+ * Purpose: Full-page Options Dashboard shell coordinating multi-profile management, navigation across 15 views, onboarding, PDF/AI resume import, and settings/data sync.
+ * Main exports/functions: Options React component.
+ * Connections: Imports all 15 views, OnboardingWizard, AiImportCard, profileService, projectService, resumeService, answerService, applicationService, savedJobRepository, storageService, chromeStorageClient, PDFParserService, ResumeParserService; touches IDB stores and chrome.storage.local ('applymate_certificates', 'jobmate_settings'); sends PROFILE_UPDATED and HAPPLIED_DATA_UPDATED and listens for HAPPLIED_DATA_UPDATED.
+ * Assumptions/risks: Broadcasts PROFILE_UPDATED on profile switch, which messageRouter.ts and SidePanel.tsx do not explicitly handle; maintains local React copies of profile records synced via loadAllData().
+ */
 import React, { useState, useEffect } from 'react';
 import { Sun, Moon, HelpCircle, Zap, Sparkles, ShieldCheck } from 'lucide-react';
 import { Modal } from '../components/ui/Modal';

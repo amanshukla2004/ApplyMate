@@ -1,3 +1,9 @@
+/*
+ * Purpose: Accessible dialog modal overlay supporting Escape-key dismissal and backdrop click closing.
+ * Main exports/functions: ModalProps interface, Modal component.
+ * Connections: Imported by Options views (SavedJobDetailModal, PipelineView, ProfilesView, etc.).
+ * Assumptions/risks: Manages Escape keydown listener on document while open.
+ */
 import React, { useEffect, useRef } from 'react';
 
 export interface ModalProps {

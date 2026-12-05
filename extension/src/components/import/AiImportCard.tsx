@@ -1,3 +1,9 @@
+/*
+ * Purpose: Guided 4-step UI card for "Import with AI" (copy resume prompt, open external AI chat, paste JSON reply, validate/fix, and map into profile data).
+ * Main exports/functions: AiImportCard component, analyzePastedReply(raw), mapResumeImportToParsedData(data).
+ * Connections: Imports ResumeImportSchema/reviewFlags (services/resumeImport/schema.ts), buildResumePrompt/buildFixRequest (prompts/resumeImportPrompt.ts), ParsedResumeData (resumeParserService.ts), ProfileMeta (types/profile.ts), and UI primitives; imported by Options.tsx and AiImportFlow.test.tsx.
+ * Assumptions/risks: Calls window.open(..., '_blank', 'noopener,noreferrer') for external AI chat providers and navigator.clipboard.writeText with a read-only fallback textarea when clipboard fails.
+ */
 /**
  * AiImportCard — Guided 4-step UI component for "Import with AI" (Copy prompt ->
  * Open AI chat -> Attach resume & send -> Paste JSON reply -> Review & apply).

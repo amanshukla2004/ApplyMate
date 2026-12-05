@@ -1,3 +1,9 @@
+/*
+ * Purpose: Options view for adding, editing, and deleting work and internship experience records.
+ * Main exports/functions: ExperienceViewProps interface, ExperienceView component.
+ * Connections: Imports ExperienceRecord (types/profile.ts) and UI primitives; rendered by Options.tsx (persisted via profileService).
+ * Assumptions/risks: Persistence is delegated to Options.tsx callbacks.
+ */
 import React, { useState } from 'react';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';

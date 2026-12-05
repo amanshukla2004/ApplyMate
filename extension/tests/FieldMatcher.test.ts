@@ -140,4 +140,17 @@ describe('FieldMatcher', () => {
     const cgpa = FieldMatcher.match('', '', 'CGPA / Percentage');
     expect(cgpa.canonicalField).toBe('CGPA');
   });
+
+  it('does not match unrelated placeholder/aria-label substrings via 1-3 char aliases (F-16)', () => {
+    const res = FieldMatcher.match(
+      'custom_q',
+      'custom_q',
+      'Additional Comments',
+      'Max 500 chars',
+      undefined,
+      'Provide context'
+    );
+    expect(res.confidence).toBeLessThan(0.6);
+    expect(res.canonicalField).toBeUndefined();
+  });
 });

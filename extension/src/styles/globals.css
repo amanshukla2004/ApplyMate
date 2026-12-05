@@ -1,3 +1,9 @@
+/*
+ * Purpose: Global CSS entrypoint importing design tokens, glass utilities, and component styles, plus base reset rules.
+ * Main exports/functions: Base box-sizing, body typography, and scrollbar/focus styles.
+ * Connections: Imports tokens.css, glass.css, components.css; imported by popup/main.tsx, sidepanel/main.tsx, and options/main.tsx.
+ * Assumptions/risks: Must remain bundled locally (no external CDN CSS).
+ */
 @import './tokens.css';
 @import './glass.css';
 @import './components.css';

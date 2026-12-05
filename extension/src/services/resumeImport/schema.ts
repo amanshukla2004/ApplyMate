@@ -1,3 +1,9 @@
+/*
+ * Purpose: Zod v1 validation and normalization schema for AI-imported resume JSON, stripping sensitive/unknown keys and normalizing URLs, phones, dates, and skills.
+ * Main exports/functions: ResumeImportSchema, ResumeImportData, RESUME_IMPORT_TEMPLATE, isEmptyImport, reviewFlags, and sub-schemas.
+ * Connections: Imports zod and security helpers; imported by resumeImportPrompt.ts, AiImportCard.tsx, and ResumeImportSchema.test.ts.
+ * Assumptions/risks: Enforces schemaVersion === 1; strips DOB/gender/race/religion even if returned by an external LLM.
+ */
 /**
  * ResumeImportSchema — Lenient-input, strict-output Zod v1 schema that normalizes
  * AI-chat-returned resume JSON into typed profile, education, experience, project,

@@ -1,3 +1,9 @@
+/*
+ * Purpose: Centralized chrome.runtime.onMessage router mediating between UI pages (Popup, SidePanel, Options) and active-tab content scripts/background services.
+ * Main exports/functions: MessageRouter.init(), MessageRouter.handleMessage(). Handles PING, GET_ACTIVE_TAB_INFO, SCAN_FORM, FILL_FIELDS, RELOAD_ACTIVE_TAB, OPEN_OPTIONS, OPEN_SIDE_PANEL, GET_USER_PROFILE, AUTOFILL_ALL_FRAMES, WORKDAY_STEP_CHANGED, FORM_STEP_CHANGED, HIGHLIGHT_FIELD, RECORD_APPLICATION, SAVE_RAW_JOB, GET_RECENT_SAVED_JOBS, GET_ALL_SAVED_JOBS, UPDATE_SAVED_JOB, DELETE_SAVED_JOB, RERUN_JOB_EXTRACTION.
+ * Connections: Imported by serviceWorker.ts; imports TabManager, profileService, answerService, projectService, applicationService, savedJobRepository, JobExtractorService; relays SCAN_FORM/FILL_FIELDS/AUTOFILL_ACTIVE_FRAME/HIGHLIGHT_FIELD to content.ts.
+ * Assumptions/risks: Always returns true in onMessage listener; chrome.tabs.sendMessage callbacks lack a timeout; does not handle PROFILE_UPDATED or HAPPLIED_DATA_UPDATED messages; SAVE_RAW_JOB runs extraction in a detached background IIFE.
+ */
 /**
  * MessageRouter — Routes runtime messages between content scripts, SidePanel,
  * Options, and background services (profile, answers, saved jobs, AI drafting).
@@ -25,6 +31,96 @@ function stripDangerousKeys<T extends Record<string, unknown>>(obj: T): Partial<
 }
 
 export class MessageRouter {
+  private static fieldFrameMap = new Map<number, Map<string, number>>();
+
+  private static async resolveTargetTabId(
+    requestedTabId?: unknown,
+    sender?: chrome.runtime.MessageSender
+  ): Promise<number | null> {
+    if (
+      typeof requestedTabId === 'number' &&
+      Number.isInteger(requestedTabId) &&
+      sender?.id === chrome.runtime?.id
+    ) {
+      return requestedTabId;
+    }
+    const tab = await TabManager.getActiveTab();
+    return tab?.id ?? null;
+  }
+
+  private static async discoverFrameIds(tabId: number): Promise<number[]> {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.scripting?.executeScript) {
+        const results = await chrome.scripting.executeScript({
+          target: { tabId, allFrames: true },
+          func: () => true,
+        });
+        if (Array.isArray(results) && results.length > 0) {
+          const ids = results
+            .map((r) => r.frameId)
+            .filter((id): id is number => typeof id === 'number');
+          if (ids.length > 0) {
+            return Array.from(new Set(ids));
+          }
+        }
+      }
+    } catch {
+      // Fallback to top frame
+    }
+    return [0];
+  }
+
+  private static sendMessageToTabWithTimeout(
+    tabId: number,
+    message: unknown,
+    frameId?: number,
+    timeoutMs = 5000
+  ): Promise<any> {
+    return new Promise((resolve) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          resolve({
+            success: false,
+            error: 'Timed out waiting for the webpage tab to respond.',
+          });
+        }
+      }, timeoutMs);
+
+      const callback = (response: any) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (chrome.runtime?.lastError) {
+          resolve({
+            success: false,
+            error: 'Could not connect to the webpage tab. Please refresh the webpage tab (F5) once and try again.',
+          });
+        } else {
+          resolve(response ?? { success: false, error: 'Empty response from webpage tab.' });
+        }
+      };
+
+      try {
+        if (typeof frameId === 'number') {
+          chrome.tabs.sendMessage(tabId, message, { frameId }, callback);
+        } else {
+          chrome.tabs.sendMessage(tabId, message, callback);
+        }
+      } catch (err) {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve({
+            success: false,
+            error: err instanceof Error ? err.message : 'Failed to send message to tab.',
+          });
+        }
+      }
+    });
+  }
+
   static init(): void {
     if (typeof chrome === 'undefined' || !chrome.runtime) return;
 
@@ -42,14 +138,14 @@ export class MessageRouter {
       }
 
       // Keep channel open for async response
-      this.handleMessage(message)
+      this.handleMessage(message, sender)
         .then((res) => sendResponse(res))
         .catch((err) => sendResponse({ success: false, error: err.message }));
       return true;
     });
   }
 
-  private static async handleMessage(message: ExtensionMessage): Promise<unknown> {
+  static async handleMessage(message: ExtensionMessage, sender?: chrome.runtime.MessageSender): Promise<unknown> {
     switch (message.type) {
       case 'PING':
         return { type: 'PONG', version: '1.0.0' };
@@ -65,53 +161,151 @@ export class MessageRouter {
       }
 
       case 'SCAN_FORM': {
-        const tab = await TabManager.getActiveTab();
-        if (!tab || !tab.id) {
+        const tabId = await this.resolveTargetTabId((message as { tabId?: unknown }).tabId, sender);
+        if (!tabId) {
           return {
             success: false,
             error: 'No active job application tab found. Please open or switch to a job posting tab.',
           };
         }
 
-        await TabManager.ensureContentScriptInjected(tab.id);
+        await TabManager.ensureContentScriptInjected(tabId);
+        const frameIds = await this.discoverFrameIds(tabId);
+        const useFrameTargeting = frameIds.length > 1 || (frameIds.length === 1 && frameIds[0] !== 0);
 
-        return new Promise((resolve) => {
-          chrome.tabs.sendMessage(tab.id!, { type: 'SCAN_FORM' }, (response) => {
-            if (chrome.runtime.lastError) {
-              resolve({
-                success: false,
-                error: 'Could not connect to the webpage tab. Please refresh the webpage tab (F5) once and try again.',
-              });
-            } else {
-              resolve(response);
+        const allFields: any[] = [];
+        let website: any = undefined;
+        let anySuccess = false;
+        let firstError: string | undefined;
+        const frameMap = new Map<string, number>();
+
+        const responses = await Promise.all(
+          frameIds.map(async (frameId) => ({
+            frameId,
+            res: await this.sendMessageToTabWithTimeout(
+              tabId,
+              { type: 'SCAN_FORM' },
+              useFrameTargeting ? frameId : undefined
+            ),
+          }))
+        );
+
+        for (const { frameId, res } of responses) {
+          if (res?.success) {
+            anySuccess = true;
+            const frameFields = res?.data?.fields ?? res?.fields ?? [];
+            if (Array.isArray(frameFields)) {
+              for (const f of frameFields) {
+                if (f?.id) frameMap.set(f.id, frameId);
+                allFields.push(f);
+              }
             }
-          });
-        });
+            if (!website && res?.data?.website) {
+              website = res.data.website;
+            }
+          } else if (!firstError && res?.error) {
+            firstError = res.error;
+          }
+        }
+
+        this.fieldFrameMap.set(tabId, frameMap);
+
+        if (!anySuccess) {
+          return {
+            success: false,
+            error: firstError || 'Could not connect to the webpage tab. Please refresh the webpage tab (F5) once and try again.',
+          };
+        }
+
+        return {
+          success: true,
+          data: {
+            type: 'FORM_SCAN_RESULT',
+            fields: allFields,
+            website,
+          },
+          fields: allFields,
+        };
       }
 
       case 'FILL_FIELDS': {
-        const tab = await TabManager.getActiveTab();
-        if (!tab || !tab.id) {
+        const tabId = await this.resolveTargetTabId((message as { tabId?: unknown }).tabId, sender);
+        if (!tabId) {
           return {
             success: false,
             error: 'No active job application tab found.',
           };
         }
 
-        await TabManager.ensureContentScriptInjected(tab.id);
+        await TabManager.ensureContentScriptInjected(tabId);
+        const frameIds = await this.discoverFrameIds(tabId);
+        const useFrameTargeting = frameIds.length > 1 || (frameIds.length === 1 && frameIds[0] !== 0);
+        const values = (message as { values?: Record<string, string> }).values;
 
-        return new Promise((resolve) => {
-          chrome.tabs.sendMessage(tab.id!, message, (response) => {
-            if (chrome.runtime.lastError) {
-              resolve({
-                success: false,
-                error: 'Could not connect to the webpage tab. Please refresh the webpage tab (F5) once and try again.',
-              });
-            } else {
-              resolve(response);
+        if (!values || typeof values !== 'object' || Object.keys(values).length === 0) {
+          const results = await Promise.all(
+            frameIds.map((frameId) =>
+              this.sendMessageToTabWithTimeout(
+                tabId,
+                { type: 'EXECUTE_AUTOFILL_SHORTCUT' },
+                useFrameTargeting ? frameId : undefined
+              )
+            )
+          );
+          const totalFilled = results.reduce((sum, r) => sum + (r?.filledCount || 0), 0);
+          return { success: true, filledCount: totalFilled };
+        }
+
+        const frameMap = this.fieldFrameMap.get(tabId);
+        const grouped = new Map<number, Record<string, string>>();
+        for (const [fieldId, val] of Object.entries(values)) {
+          const targetFrame = frameMap?.get(fieldId) ?? 0;
+          if (!grouped.has(targetFrame)) grouped.set(targetFrame, {});
+          grouped.get(targetFrame)![fieldId] = val;
+        }
+
+        const entries = Array.from(grouped.entries());
+        const responses = await Promise.all(
+          entries.map(([frameId, frameValues]) =>
+            this.sendMessageToTabWithTimeout(
+              tabId,
+              { type: 'FILL_FIELDS', values: frameValues },
+              useFrameTargeting || frameId !== 0 ? frameId : undefined
+            )
+          )
+        );
+
+        const allResults: any[] = [];
+        let anySuccess = false;
+        let firstError: string | undefined;
+        for (const res of responses) {
+          if (res?.success) {
+            anySuccess = true;
+            if (Array.isArray(res?.data?.results)) {
+              allResults.push(...res.data.results);
             }
-          });
-        });
+          } else if (!firstError && res?.error) {
+            firstError = res.error;
+          }
+        }
+
+        if (!anySuccess) {
+          return {
+            success: false,
+            error: firstError || 'Could not connect to the webpage tab. Please refresh the webpage tab (F5) once and try again.',
+          };
+        }
+
+        const total = allResults.length;
+        const successCount = allResults.filter((r) => r.success).length;
+        return {
+          success: true,
+          data: {
+            type: 'FILL_RESULT',
+            results: allResults,
+            summary: { total, success: successCount, failed: total - successCount },
+          },
+        };
       }
 
       case 'RELOAD_ACTIVE_TAB': {
@@ -167,15 +361,23 @@ export class MessageRouter {
       case 'AUTOFILL_ALL_FRAMES': {
         const tabId = (await TabManager.getActiveTab())?.id;
         if (!tabId) return { filledCount: 0 };
-        return new Promise((resolve) => {
-          chrome.tabs.sendMessage(tabId, { type: 'AUTOFILL_ACTIVE_FRAME' }, (response) => {
-            if (chrome.runtime.lastError || !response) {
-              resolve({ filledCount: 0 });
-              return;
-            }
-            resolve({ filledCount: response.filledCount || 0 });
-          });
-        });
+        await TabManager.ensureContentScriptInjected(tabId);
+        const allFrameIds = await this.discoverFrameIds(tabId);
+        const skipTop = Boolean((message as { skipTopFrame?: boolean }).skipTopFrame);
+        const frameIds = skipTop ? allFrameIds.filter((id) => id !== 0) : allFrameIds;
+        if (frameIds.length === 0) return { filledCount: 0 };
+        const useFrameTargeting = frameIds.length > 1 || (frameIds.length === 1 && frameIds[0] !== 0);
+        const responses = await Promise.all(
+          frameIds.map((frameId) =>
+            this.sendMessageToTabWithTimeout(
+              tabId,
+              { type: 'AUTOFILL_ACTIVE_FRAME' },
+              useFrameTargeting ? frameId : undefined
+            )
+          )
+        );
+        const filledCount = responses.reduce((sum, r) => sum + (r?.filledCount || 0), 0);
+        return { filledCount };
       }
 
       case 'WORKDAY_STEP_CHANGED':
@@ -183,10 +385,22 @@ export class MessageRouter {
         return { success: true };
       }
 
+      case 'PROFILE_UPDATED':
+      case 'HAPPLIED_DATA_UPDATED': {
+        profileService.clearCache();
+        return { success: true };
+      }
+
       case 'HIGHLIGHT_FIELD': {
-        const tab = await TabManager.getActiveTab();
-        if (tab && tab.id) {
-          chrome.tabs.sendMessage(tab.id, message).catch(() => {});
+        const tabId = await this.resolveTargetTabId((message as { tabId?: unknown }).tabId, sender);
+        if (tabId) {
+          const frameId = this.fieldFrameMap.get(tabId)?.get((message as { fieldId: string }).fieldId) ?? 0;
+          await this.sendMessageToTabWithTimeout(
+            tabId,
+            message,
+            frameId !== 0 ? frameId : undefined,
+            2000
+          );
         }
         return { success: true };
       }
@@ -254,29 +468,27 @@ export class MessageRouter {
           const savedRecord = await savedJobRepository.save(initialRecord);
           const targetId = savedRecord.id;
 
-          // Asynchronously perform full LLM extraction in background service worker
-          (async () => {
+          let finalRecord = savedRecord;
+          try {
+            const extracted = await JobExtractorService.extract(rawText);
+            finalRecord = await savedJobRepository.update(targetId, {
+              ...extracted,
+              status: extracted.extractionStatus === 'failed' ? 'needs-review' : 'to-apply',
+            });
+          } catch (bgErr) {
+            console.warn('[MessageRouter] Background job extraction error:', bgErr);
             try {
-              const extracted = await JobExtractorService.extract(rawText);
-              await savedJobRepository.update(targetId, {
-                ...extracted,
-                status: extracted.extractionStatus === 'failed' ? 'needs-review' : 'to-apply',
+              finalRecord = await savedJobRepository.update(targetId, {
+                extractionStatus: 'failed',
+                extractionError: bgErr instanceof Error ? bgErr.message : String(bgErr),
+                status: 'needs-review',
               });
-            } catch (bgErr) {
-              console.warn('[MessageRouter] Background job extraction error:', bgErr);
-              try {
-                await savedJobRepository.update(targetId, {
-                  extractionStatus: 'failed',
-                  extractionError: bgErr instanceof Error ? bgErr.message : String(bgErr),
-                  status: 'needs-review',
-                });
-              } catch (updateErr) {
-                console.warn('[MessageRouter] Failed to mark extraction error:', updateErr);
-              }
+            } catch (updateErr) {
+              console.warn('[MessageRouter] Failed to mark extraction error:', updateErr);
             }
-          })();
+          }
 
-          return { success: true, data: savedRecord };
+          return { success: true, data: finalRecord };
         } catch (err) {
           return { success: false, error: (err as Error).message };
         }

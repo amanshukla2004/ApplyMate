@@ -1,3 +1,9 @@
+/*
+ * Purpose: Universal fallback FormAdapter for arbitrary job application web forms without a specialized ATS adapter.
+ * Main exports/functions: GenericAdapter class (isSupported, scanForm, fillField, fillFields, getMetadata).
+ * Connections: Implements FormAdapter; delegates to domScanner and autofillEngine; registered last in adapterRegistry.ts.
+ * Assumptions/risks: Relies solely on standard HTML inputs/open Shadow DOM and generic label/field-matcher heuristics.
+ */
 import { FormAdapter } from '../FormAdapter';
 import { DetectedField, FillResult, WebsiteMetadata } from '../../types/messaging';
 import { domScanner } from '../../content/domScanner';

@@ -1,3 +1,9 @@
+/*
+ * Purpose: Animated SVG circular progress indicator displaying profile completeness percentage.
+ * Main exports/functions: RingProps interface, Ring component.
+ * Connections: Imported by OverviewView.tsx, Options.tsx, Popup.tsx, and OnboardingWizard.tsx.
+ * Assumptions/risks: Clamps value to 0..100.
+ */
 import React from 'react';
 
 export interface RingProps {

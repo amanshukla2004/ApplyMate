@@ -1,3 +1,9 @@
+/*
+ * Purpose: Deterministic, offline heuristic parser that segments extracted resume text into structured personal, address, links, education, experience, projects, and categorized skills.
+ * Main exports/functions: ParsedResumeData interface, ResumeParserService class (parse static method).
+ * Connections: Imports profile types; imported by Options.tsx, OnboardingWizard.tsx, ResumeVaultView.tsx, GoogleFormsFullFlow.test.ts, and ResumeParser.test.ts.
+ * Assumptions/risks: Regex/section-header heuristics can misclassify unusual resume layouts or non-English section headings.
+ */
 /**
  * ResumeParserService — Deterministic, offline heuristic parser that segments raw
  * resume text into sections and extracts personal, education, experience, projects,

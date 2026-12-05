@@ -1,3 +1,9 @@
+/*
+ * Purpose: Options view for editing LinkedIn, GitHub, Portfolio, Resume Drive URL, coding profile links, and custom links.
+ * Main exports/functions: LinksViewProps interface, LinksView component.
+ * Connections: Imports ProfessionalLinks/CustomLinkItem (types/profile.ts), SaveBar, and UI primitives; rendered by Options.tsx.
+ * Assumptions/risks: Persistence is delegated to Options.tsx via onChange/onSave callbacks.
+ */
 import React, { useState } from 'react';
 import { Card } from '../../components/ui/Card';
 import { ProfessionalLinks, CustomLinkItem } from '../../types/profile';

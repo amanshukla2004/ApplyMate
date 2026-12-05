@@ -1,3 +1,9 @@
+/*
+ * Purpose: Resolves the active browser tab, filters out restricted browser URLs, and dynamically injects dist/content.js when the content script does not answer PING.
+ * Main exports/functions: TabManager.getActiveTab(), TabManager.ensureContentScriptInjected(tabId).
+ * Connections: Imported by serviceWorker.ts and messageRouter.ts; injects content.js into active tab via chrome.scripting.executeScript and sends PING via chrome.tabs.sendMessage.
+ * Assumptions/risks: Injects only into the top frame (missing allFrames: true) and skips chrome://, edge://, about:, chrome-extension:// URLs.
+ */
 /**
  * TabManager — Helper for querying active tabs and sending messages to content scripts.
  * Connects with: `serviceWorker.ts` and `messageRouter.ts`.
@@ -52,6 +58,7 @@ export class TabManager {
             }
           });
         } catch {
+          clearTimeout(timer);
           resolve(false);
         }
       });
@@ -62,7 +69,7 @@ export class TabManager {
 
       // Inject content script if not responsive
       await chrome.scripting.executeScript({
-        target: { tabId },
+        target: { tabId, allFrames: true },
         files: ['content.js'],
       });
 

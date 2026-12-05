@@ -1,3 +1,9 @@
+/*
+ * Purpose: Static ISO 3166-2 state/province reference dataset and option-matching helpers for US, India, Canada, Australia, UK, and Germany.
+ * Main exports/functions: SubdivisionItem, COUNTRY_SUBDIVISIONS, getSubdivisionsForCountry(countryInput), findMatchingSubdivision(countryInput, stateInput), matchSubdivisionOption(optionText, optionValue, stateInput, countryInput).
+ * Connections: Imported by autofillEngine.ts and WorkdayAdapter.ts to match abbreviated or full state/province dropdown options.
+ * Assumptions/risks: Only covers the 6 listed countries; other countries rely on direct string matching.
+ */
 export interface SubdivisionItem {
   name: string;
   code: string; // ISO 3166-2 code (e.g. CA, NY, DL, ON)

@@ -1,3 +1,9 @@
+/*
+ * Purpose: Options view for creating, duplicating, renaming, deleting, and switching active candidate profiles.
+ * Main exports/functions: ProfilesViewProps interface, ProfilesView component.
+ * Connections: Imports ProfileMeta (types/profile.ts) and UI primitives; rendered by Options.tsx (backed by profileService).
+ * Assumptions/risks: Profile switching triggers Options.tsx handlers which send PROFILE_UPDATED (not currently handled by SidePanel or MessageRouter).
+ */
 /**
  * ProfilesView — Dashboard UI for creating, duplicating, renaming, deleting,
  * and switching the active user profile.

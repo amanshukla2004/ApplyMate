@@ -1,3 +1,9 @@
+/*
+ * Purpose: Builds the ChatGPT/LLM prompt and validation-fix prompt for the "Import with AI" resume workflow.
+ * Main exports/functions: buildResumePrompt(), buildFixRequest(problems).
+ * Connections: Imports RESUME_IMPORT_TEMPLATE from services/resumeImport/schema.ts; imported by AiImportCard.tsx.
+ * Assumptions/risks: Prompt JSON schema block must stay in exact sync with RESUME_IMPORT_TEMPLATE.
+ */
 /**
  * resumeImportPrompt — Builds the AI chat prompt for "Import with AI" from
  * `RESUME_IMPORT_TEMPLATE` so prompt instructions and Zod schema stay in sync.

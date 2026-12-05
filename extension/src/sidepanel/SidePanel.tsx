@@ -1,3 +1,9 @@
+/*
+ * Purpose: Persistent Chrome Side Panel copilot with 5 tabs: Autofill (scan/review/fill), Copy Vault, Resume/JD Match, AI Q&A & Cover Letter, and Saved Answers.
+ * Main exports/functions: SidePanel React component.
+ * Connections: Imports profileService, projectService, resumeService, answerService, applicationService, savedJobRepository, aiService, JobExtractorService, useTheme; sends SCAN_FORM, FILL_FIELDS, HIGHLIGHT_FIELD, SCRAPE_JOB_DESCRIPTION, OPEN_OPTIONS, RERUN_JOB_EXTRACTION, HAPPLIED_DATA_UPDATED; listens for WORKDAY_STEP_CHANGED, FORM_STEP_CHANGED, HAPPLIED_DATA_UPDATED, and chrome.tabs.onActivated/onUpdated.
+ * Assumptions/risks: Uses navigator.clipboard.writeText and window.open directly in some handlers instead of security.ts wrappers; caches profile/fields in React state and relies on runtime/tab events to stay fresh.
+ */
 import React, { useEffect, useState } from 'react';
 import {
   Moon,
@@ -198,7 +204,7 @@ export const SidePanel: React.FC = () => {
       const listener = (msg: any, sender: chrome.runtime.MessageSender) => {
         if (sender.id && sender.id !== chrome.runtime.id) return;
         if (!msg || typeof msg !== 'object') return;
-        if (msg.type === 'HAPPLIED_DATA_UPDATED') {
+        if (msg.type === 'HAPPLIED_DATA_UPDATED' || msg.type === 'PROFILE_UPDATED') {
           profileService.clearCache();
           loadAllData();
           return;
@@ -927,11 +933,16 @@ export const SidePanel: React.FC = () => {
 
   const handleHighlight = (fieldId: string, highlight: boolean) => {
     if (typeof chrome !== 'undefined' && chrome.runtime) {
-      chrome.runtime.sendMessage({
-        type: 'HIGHLIGHT_FIELD',
-        fieldId,
-        highlight,
-      });
+      chrome.runtime.sendMessage(
+        {
+          type: 'HIGHLIGHT_FIELD',
+          fieldId,
+          highlight,
+        },
+        () => {
+          void chrome.runtime?.lastError;
+        }
+      );
     }
   };
 
@@ -962,11 +973,15 @@ export const SidePanel: React.FC = () => {
 
     try {
       if (typeof chrome !== 'undefined' && chrome.runtime) {
-        chrome.runtime.sendMessage({ type: 'FILL_FIELDS', values: toFill }, () => {
+        chrome.runtime.sendMessage({ type: 'FILL_FIELDS', values: toFill }, (response) => {
           setIsFilling(false);
           if (chrome.runtime?.lastError) {
             console.warn('Fill fields warning:', chrome.runtime.lastError.message);
             setErrorMessage('Could not fill fields — refresh the webpage tab and try again.');
+            return;
+          }
+          if (response && response.success === false) {
+            setErrorMessage(response.error || 'Could not fill fields — refresh the webpage tab and try again.');
             return;
           }
           const newlyFilled = new Set(filledFieldIds);

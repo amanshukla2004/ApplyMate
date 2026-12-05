@@ -1,3 +1,9 @@
+/*
+ * Purpose: Specialized FormAdapter for Google Forms (docs.google.com/forms), handling .Qr7Oae question cards, custom ARIA radio/checkbox groups, and multi-select word-boundary clicking.
+ * Main exports/functions: GoogleFormsAdapter class (isSupported, scanForm, fillField, fillFields, getMetadata).
+ * Connections: Implements FormAdapter; uses domScanner, FieldMatcher, LabelExtractor, and autofillEngine; registered in adapterRegistry.ts.
+ * Assumptions/risks: Relies on Google Forms obfuscated class names (.Qr7Oae, .M7eMe, .geS5n) and ARIA roles; cross-origin embeds require all_frames: true.
+ */
 import { FormAdapter } from '../FormAdapter';
 import { DetectedField, FillResult, WebsiteMetadata } from '../../types/messaging';
 import { domScanner } from '../../content/domScanner';

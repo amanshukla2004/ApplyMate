@@ -1,3 +1,9 @@
+/*
+ * Purpose: Traverses document DOM and open Shadow DOM roots to discover visible form controls, extract options/labels, filter out hidden/CSRF/cloned inputs, and cache element references in memory.
+ * Main exports/functions: DOMScanner class and singleton `domScanner` (scan, getElement, clearRegistry).
+ * Connections: Imports DetectedField/SelectOption (messaging.ts), LabelExtractor (labelExtractor.ts), FieldMatcher (fieldMatcher.ts); imported by content.ts, autofillEngine.ts, and all ATS adapters.
+ * Assumptions/risks: Only traverses open shadowRoots (closed shadowRoots are inaccessible); mutating global registry on scan() invalidates prior field IDs if multiple frames/scans overlap.
+ */
 import { DetectedField, FieldStatus, SelectOption } from '../types/messaging';
 import { LabelExtractor } from './labelExtractor';
 import { FieldMatcher } from './fieldMatcher';
@@ -207,7 +213,8 @@ export class DOMScanner {
 
     // Skip search bar inputs
     const type = (el.getAttribute('type') || '').toLowerCase();
-    if (type === 'search' || name.includes('search') || id.includes('search')) {
+    const searchBoundaryRegex = /(?:^|[-_\s])search(?:$|[-_\s])/i;
+    if (type === 'search' || searchBoundaryRegex.test(name) || searchBoundaryRegex.test(id)) {
       return true;
     }
 

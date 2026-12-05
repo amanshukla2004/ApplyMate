@@ -134,5 +134,9 @@ describe('SavedJobRepository', () => {
     expect(all.length).toBe(1);
     expect(all[0].id).toBe('job-dup-2');
     expect(all[0].status).toBe('to-apply');
+
+    // Immediately verify raw IndexedDB store has already been cleaned up (F-17)
+    const rawAfter = await indexedDBClient.getAll('saved_jobs');
+    expect(rawAfter.length).toBe(1);
   });
 });

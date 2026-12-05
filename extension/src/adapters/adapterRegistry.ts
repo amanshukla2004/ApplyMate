@@ -1,3 +1,9 @@
+/*
+ * Purpose: Priority-ordered registry that selects the matching FormAdapter for the current URL and DOM, falling back to GenericAdapter.
+ * Main exports/functions: AdapterRegistry class and singleton `adapterRegistry` (getActiveAdapter).
+ * Connections: Imports FormAdapter and all 9 adapter classes (GoogleForms, Greenhouse, Lever, Workday, OracleCloud, LinkedIn, Ashby, ZohoRecruit, Generic); imported by content.ts and Adapters.test.ts.
+ * Assumptions/risks: First matching adapter wins; URL/DOM heuristics must not falsely match unrelated sites.
+ */
 import { FormAdapter } from './FormAdapter';
 import { GenericAdapter } from './generic/GenericAdapter';
 import { GreenhouseAdapter } from './greenhouse/GreenhouseAdapter';

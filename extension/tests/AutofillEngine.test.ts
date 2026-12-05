@@ -174,4 +174,30 @@ describe('AutofillEngine', () => {
     expect(result.success).toBe(true);
     expect(textareaEl.value).toBe(answerText);
   });
+
+  it('returns success: false with OPTION_NOT_FOUND when select or radio has no matching option (F-12)', async () => {
+    document.body.innerHTML = `
+      <form id="unmatched-app">
+        <label for="country_sel">Country</label>
+        <select id="country_sel" name="country">
+          <option value="us">United States</option>
+          <option value="ca">Canada</option>
+        </select>
+        <label>Relocate?</label>
+        <input id="relocate_yes" type="radio" name="relocate" value="yes" />
+      </form>
+    `;
+
+    const detected = domScanner.scan();
+    const selectField = detected.find((f) => f.elementId === 'country_sel')!;
+    const radioField = detected.find((f) => f.elementId === 'relocate_yes')!;
+
+    const selectRes = await autofillEngine.fillField(selectField.id, 'Atlantis');
+    expect(selectRes.success).toBe(false);
+    expect(selectRes.errorCode).toBe('OPTION_NOT_FOUND');
+
+    const radioRes = await autofillEngine.fillField(radioField.id, 'maybe');
+    expect(radioRes.success).toBe(false);
+    expect(radioRes.errorCode).toBe('OPTION_NOT_FOUND');
+  });
 });

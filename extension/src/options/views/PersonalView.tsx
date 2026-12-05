@@ -1,3 +1,9 @@
+/*
+ * Purpose: Options view for editing candidate personal details (name, email, phone, DOB, gender, race/ethnicity).
+ * Main exports/functions: PersonalViewProps interface, PersonalView component.
+ * Connections: Imports PersonalInfo (types/profile.ts), SaveBar, and UI primitives; rendered by Options.tsx.
+ * Assumptions/risks: Persistence is delegated to Options.tsx via onChange/onSave callbacks.
+ */
 import React from 'react';
 import { Card } from '../../components/ui/Card';
 import { PersonalInfo } from '../../types/profile';

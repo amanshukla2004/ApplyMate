@@ -1,3 +1,9 @@
+/*
+ * Purpose: Specialized FormAdapter for Lever job application forms (jobs.lever.co and .application-form containers).
+ * Main exports/functions: LeverAdapter class (isSupported, scanForm, fillField, fillFields, getMetadata).
+ * Connections: Implements FormAdapter; uses domScanner and autofillEngine; registered in adapterRegistry.ts.
+ * Assumptions/risks: Maps Lever-specific field names (name, org, urls[LinkedIn/GitHub/Portfolio]); assumes standard Lever form markup.
+ */
 import { FormAdapter } from '../FormAdapter';
 import { DetectedField, FillResult, WebsiteMetadata } from '../../types/messaging';
 import { domScanner } from '../../content/domScanner';

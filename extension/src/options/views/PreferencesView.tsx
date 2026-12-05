@@ -1,3 +1,9 @@
+/*
+ * Purpose: Options view for editing job preferences, expected/current compensation, notice period, relocation, work authorization, visa sponsorship, and EEO disclosures.
+ * Main exports/functions: PreferencesViewProps interface, PreferencesView component.
+ * Connections: Imports JobPreferences (types/profile.ts), SaveBar, and UI primitives; rendered by Options.tsx.
+ * Assumptions/risks: Persistence is delegated to Options.tsx via onChange/onSave callbacks.
+ */
 import React, { useState, useEffect } from 'react';
 import { Card } from '../../components/ui/Card';
 import { Chip } from '../../components/ui/Chip';

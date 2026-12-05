@@ -1,3 +1,9 @@
+/*
+ * Purpose: Manages CRUD, category filtering, and text search for reusable Answer Bank Q&A records in IndexedDB.
+ * Main exports/functions: AnswerService class and singleton `answerService` (getAnswers, getAnswersByCategory, saveAnswer, deleteAnswer, searchAnswers).
+ * Connections: Imports indexedDBClient/STORES (storage/indexedDB.ts) and SavedAnswer/AnswerCategory (types/profile.ts); imported by serviceWorker.ts, messageRouter.ts, aiService.ts, Options.tsx, SidePanel.tsx, AnswerBankView.tsx.
+ * Assumptions/risks: Answer Bank entries are global (not scoped per active profileId).
+ */
 import { indexedDBClient, STORES } from './storage/indexedDB';
 import { SavedAnswer, AnswerCategory } from '../types/profile';
 

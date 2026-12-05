@@ -1,3 +1,9 @@
+/*
+ * Purpose: Low-level IndexedDB client managing JobMateDB (version 2) across 9 object stores with typed CRUD helpers and upgrade/blocked/versionchange lifecycle handlers.
+ * Main exports/functions: DB_NAME ('JobMateDB'), DB_VERSION (2), STORES, StoreName, IndexedDBClient class and singleton `indexedDBClient` (init, get, getAll, put, delete, clearStore, clearAllStores).
+ * Connections: Imported by storageService.ts, profileService.ts, answerService.ts, applicationService.ts, projectService.ts, resumeService.ts, savedJobRepository.ts.
+ * Assumptions/risks: Caches `db` connection in memory; handles onversionchange by closing `db` and resetting `initPromise`, though in-flight requests during an upgrade may reject.
+ */
 /**
  * indexedDBClient — Low-level IndexedDB wrapper managing `JobMateDB` stores
  * (profiles, education, experience, skills, resumes, projects, answers, applications, savedJobs).

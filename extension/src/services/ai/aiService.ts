@@ -1,3 +1,9 @@
+/*
+ * Purpose: Implements the 5-stage Contextual RAG answer generator (deterministic facts/MCQs, AnswerBank retrieval, Groq/Gemini LLM, Chrome Prompt API, local STAR synthesizer), JD skill-gap analyzer, and 3-tone cover letter generator.
+ * Main exports/functions: AIService class and singleton `aiService` (generateAnswer, classifyQuestion, analyzeJobDescription, generateCoverLetter).
+ * Connections: Imports chromeStorageClient, answerService, aiConfig helpers, and profile/savedJob types; touches chrome.storage.local ('jobmate_settings') and IDB ('answers' via answerService); imported by SidePanel.tsx and tests.
+ * Assumptions/risks: Remote LLM calls occur only when aiEnabled and aiApiKey are configured; falls back locally on API errors.
+ */
 import { chromeStorageClient } from '../storage/chromeStorage';
 import { answerService } from '../answerService';
 import {

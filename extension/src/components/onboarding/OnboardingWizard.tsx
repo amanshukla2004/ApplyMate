@@ -1,3 +1,9 @@
+/*
+ * Purpose: Multi-step first-run onboarding modal allowing users to upload a PDF resume, preview extracted profile fields, and apply them to their profile.
+ * Main exports/functions: OnboardingWizardProps interface, OnboardingWizard component.
+ * Connections: Imports PDFParserService, ResumeParserService, ParsedResumeData, and UI primitives (Button, Pill, Ring); imported by Options.tsx.
+ * Assumptions/risks: Parses PDFs locally in-browser; assumes PDFParserService.extractTextFromFile succeeds on standard text-based PDFs.
+ */
 import React, { useRef, useState } from 'react';
 import { Button } from '../ui/Button';
 import { Pill } from '../ui/Pill';

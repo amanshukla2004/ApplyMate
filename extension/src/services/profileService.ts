@@ -1,3 +1,9 @@
+/*
+ * Purpose: Manages multi-profile CRUD, active profile switching, profile-scoped Education/Experience/Skills CRUD, and readiness completeness scoring.
+ * Main exports/functions: DEFAULT_PROFILE_ID, ProfileService class and singleton `profileService` (getActiveProfileId, setActiveProfileId, listProfiles, createProfile, renameProfile, deleteProfile, getProfile, updateProfile, getEducation, saveEducation, deleteEducation, getExperience, saveExperience, deleteExperience, getSkills, saveSkills, addSkill, deleteSkill, calculateCompleteness, clearCache).
+ * Connections: Imports indexedDBClient/STORES (storage/indexedDB.ts) and profile types; touches chrome.storage.local keys 'happlied_active_profile_id' and 'happlied_profiles_meta' plus IDB stores profiles, education, experience, skills; imported by serviceWorker.ts, messageRouter.ts, projectService.ts, Popup.tsx, SidePanel.tsx, Options.tsx.
+ * Assumptions/risks: Uses in-memory caches (`cachedActiveProfileId`, `cachedProfilesMeta`) and read-modify-write on chrome.storage.local without locking; cache can go stale across contexts if chrome.storage.onChanged is not observed.
+ */
 /**
  * ProfileService — Manages user profiles (multi-profile CRUD, active profile switching)
  * and profile-scoped Education, Experience, and Skills records in IndexedDB.
@@ -75,6 +81,20 @@ export class ProfileService {
   private memoryActiveProfileId: string = DEFAULT_PROFILE_ID;
   private memoryProfilesMeta: ProfileMeta[] = [];
 
+  constructor() {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.storage?.onChanged?.addListener) {
+        chrome.storage.onChanged.addListener((changes, areaName) => {
+          if (areaName === 'local' && (changes[ACTIVE_PROFILE_KEY] || changes[PROFILES_META_KEY])) {
+            this.clearCache();
+          }
+        });
+      }
+    } catch {
+      // Ignore in non-extension environments
+    }
+  }
+
   async getActiveProfileId(): Promise<string> {
     const storage = getStorageLocal();
     if (!storage) return this.memoryActiveProfileId;
@@ -97,14 +117,20 @@ export class ProfileService {
 
   async listProfiles(): Promise<ProfileMeta[]> {
     const storage = getStorageLocal();
-    if (!storage) return this.memoryProfilesMeta;
+    const defaultMeta = (): ProfileMeta => {
+      const now = new Date().toISOString();
+      return { id: DEFAULT_PROFILE_ID, name: 'Default Profile', createdAt: now, updatedAt: now };
+    };
+    if (!storage) {
+      return this.memoryProfilesMeta.length > 0 ? this.memoryProfilesMeta : [defaultMeta()];
+    }
     return new Promise((resolve) => {
       storage.get([PROFILES_META_KEY], (res) => {
         const list = res?.[PROFILES_META_KEY];
         if (Array.isArray(list) && list.length > 0) {
           resolve(list);
         } else {
-          resolve(this.memoryProfilesMeta);
+          resolve([defaultMeta()]);
         }
       });
     });
@@ -123,7 +149,11 @@ export class ProfileService {
     const id = `profile-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const meta: ProfileMeta = { id, name: name.trim() || 'New Profile', createdAt: now, updatedAt: now };
     const list = await this.listProfiles();
-    await this.saveProfilesMeta([...list, meta]);
+    const hasDefault = list.some((p) => p.id === DEFAULT_PROFILE_ID);
+    const baseList = hasDefault
+      ? list
+      : [{ id: DEFAULT_PROFILE_ID, name: 'Default Profile', createdAt: now, updatedAt: now }, ...list];
+    await this.saveProfilesMeta([...baseList, meta]);
 
     const baseProfile: UserProfile = duplicateFromId
       ? {

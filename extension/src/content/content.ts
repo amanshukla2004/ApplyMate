@@ -1,3 +1,9 @@
+/*
+ * Purpose: Primary in-page content script orchestrating form scanning, canonical value resolution, autofill execution, Shadow DOM floating pill UI, Alt+A shortcut, SPA/Workday observers, and form-submission tracking.
+ * Main exports/functions: Bundled as IIFE dist/content.js; handles runtime messages (PING, SCAN_FORM, FILL_FIELDS, HIGHLIGHT_FIELD, SCRAPE_JOB_DESCRIPTION, EXECUTE_AUTOFILL_SHORTCUT, AUTOFILL_ACTIVE_FRAME), mounts #happlied-shadow-host, and runs executeAutofillFromProfile().
+ * Connections: Imports adapterRegistry, ExtensionMessage; sends GET_USER_PROFILE, RECORD_APPLICATION, WORKDAY_STEP_CHANGED, FORM_STEP_CHANGED to background messageRouter.ts. Uses localStorage ('happlied_pill_top') for pill position.
+ * Assumptions/risks: Runs on all http(s) frames (all_frames: true); monkeypatches history.pushState/replaceState and attaches a document.body MutationObserver on every page; FILL_FIELDS reads message.values (while Popup.tsx sends message.payload).
+ */
 import { adapterRegistry } from '../adapters/adapterRegistry';
 import { ExtensionMessage } from '../types/messaging';
 /**
@@ -51,8 +57,15 @@ function safeSendMessageAsync<T = any>(message: any): Promise<T | null> {
   });
 }
 
-// Listen for messages from background worker or side panel
-chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendResponse) => {
+// Listen for messages from background worker or side panel (guarded against duplicate re-injection)
+if (
+  typeof window !== 'undefined' &&
+  typeof chrome !== 'undefined' &&
+  chrome.runtime?.onMessage &&
+  !(window as any).__happliedContentScriptLoaded
+) {
+  (window as any).__happliedContentScriptLoaded = true;
+  chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendResponse) => {
   if (sender.id && sender.id !== chrome.runtime.id) {
     return false;
   }
@@ -119,7 +132,8 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
   }
 
   return false;
-});
+  });
+}
 
 function handleHighlightField(fieldId: string, highlight: boolean) {
   const el = domScanner.getElement(fieldId);
@@ -697,6 +711,7 @@ async function executeAutofillFromProfile(passedProfileData?: {
           }
         }
         const dialDigits = dialCode.replace(/\D/g, '');
+        const isCountryCodeField = /country\s*code|dial\s*code/i.test(`${f.label || ''} ${f.name || ''} ${f.id || ''}`);
 
         if (f.options && f.options.length > 0) {
           const matchedOpt = f.options.find((opt) => {
@@ -716,6 +731,8 @@ async function executeAutofillFromProfile(passedProfileData?: {
           if (matchedOpt) {
             val = matchedOpt.value || matchedOpt.label;
           }
+        } else if (isCountryCodeField) {
+          val = dialCode;
         } else {
           val = nationalNum.length >= 7 && nationalNum.length <= 15 ? nationalNum : fullPhone;
         }
@@ -859,7 +876,17 @@ async function executeAutofillFromProfile(passedProfileData?: {
     }
 
     const results = await adapter.fillFields(values);
-    const successful = results.filter((r) => r.success).length;
+    let successful = results.filter((r) => r.success).length;
+
+    // Also autofill any embedded iframes (skipping top frame since it was just filled)
+    if (window === window.top) {
+      try {
+        const frameRes = await safeSendMessageAsync<any>({ type: 'AUTOFILL_ALL_FRAMES', skipTopFrame: true });
+        if (frameRes && frameRes.filledCount > 0) {
+          successful += frameRes.filledCount;
+        }
+      } catch {}
+    }
 
     // Apply brand sage outline for 2s only to fields that succeeded
     for (const res of results) {
@@ -1587,43 +1614,38 @@ function checkWizardStepChange() {
 function initWorkdayWizardWatcher() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
-  const origPushState = history.pushState;
-  if (origPushState) {
-    history.pushState = function (...args) {
-      origPushState.apply(this, args);
-      checkWizardStepChange();
-    };
-  }
-
-  const origReplaceState = history.replaceState;
-  if (origReplaceState) {
-    history.replaceState = function (...args) {
-      origReplaceState.apply(this, args);
-      checkWizardStepChange();
-    };
-  }
-
   window.addEventListener('popstate', checkWizardStepChange);
   window.addEventListener('hashchange', checkWizardStepChange);
 
+  let observer: MutationObserver | null = null;
   if (typeof MutationObserver !== 'undefined' && document.body) {
-    const observer = new MutationObserver(() => {
+    observer = new MutationObserver(() => {
       if (typeof chrome === 'undefined' || !chrome.runtime?.id) {
-        observer.disconnect();
+        observer?.disconnect();
         return;
       }
       checkWizardStepChange();
     });
     observer.observe(document.body, { childList: true, subtree: true });
   }
+
+  window.addEventListener(
+    'pagehide',
+    () => {
+      clearTimeout(wizardDebounceTimer);
+      window.removeEventListener('popstate', checkWizardStepChange);
+      window.removeEventListener('hashchange', checkWizardStepChange);
+      observer?.disconnect();
+      observer = null;
+    },
+    { once: true }
+  );
 }
 
-let isContentScriptInitialized = false;
-
-if (typeof document !== 'undefined') {
+if (typeof document !== 'undefined' && typeof window !== 'undefined') {
   const startAll = () => {
-    if (isContentScriptInitialized) return;
-    isContentScriptInitialized = true;
+    if ((window as any).__happliedContentScriptInitialized) return;
+    (window as any).__happliedContentScriptInitialized = true;
 
     initWidgetWatcher();
     initKeyboardShortcut();

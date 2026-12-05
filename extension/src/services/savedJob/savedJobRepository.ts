@@ -1,3 +1,9 @@
+/*
+ * Purpose: Persists, queries, deduplicates, and auto-heals SavedJobRecord entries in the IndexedDB 'saved_jobs' store.
+ * Main exports/functions: SavedJobRepository class and singleton `savedJobRepository` (save, getById, getAll, getRecent, update, delete).
+ * Connections: Imports indexedDBClient/STORES (storage/indexedDB.ts), JobExtractorService, and SavedJobRecord; imported by serviceWorker.ts, messageRouter.ts, storageService.ts, Popup.tsx, SidePanel.tsx, Options.tsx, SavedJobsView.tsx, SavedJobDetailModal.tsx.
+ * Assumptions/risks: getAll() performs write-side deduplication/healing (deleting duplicates and updating records) during reads, which can race if multiple tabs call getAll() concurrently.
+ */
 /**
  * SavedJobRepository — Persists and queries saved job postings in IndexedDB.
  * Connects with: `storage/indexedDB.ts`, `jobExtractorService.ts`, `Options.tsx`,
@@ -78,8 +84,10 @@ export class SavedJobRepository implements ISavedJobRepository {
       }
     }
 
+    const pendingWrites: Promise<unknown>[] = [];
+
     for (const dupId of duplicateIdsToDelete) {
-      indexedDBClient.delete(STORES.SAVED_JOBS, dupId).catch(() => {});
+      pendingWrites.push(indexedDBClient.delete(STORES.SAVED_JOBS, dupId).catch(() => {}));
     }
 
     // Retroactive Auto-Healing: Backfill missing jobTitle, company, and form types for existing records
@@ -103,7 +111,7 @@ export class SavedJobRepository implements ISavedJobRepository {
               status: job.status === 'needs-review' && (newTitle || newCompany) && !job.extractionError ? 'to-apply' : job.status,
               updatedAt: new Date().toISOString(),
             };
-            indexedDBClient.put<SavedJobRecord>(STORES.SAVED_JOBS, updated).catch(() => {});
+            pendingWrites.push(indexedDBClient.put<SavedJobRecord>(STORES.SAVED_JOBS, updated).catch(() => {}));
             return updated;
           }
         } catch {
@@ -112,6 +120,10 @@ export class SavedJobRepository implements ISavedJobRepository {
       }
       return job;
     });
+
+    if (pendingWrites.length > 0) {
+      await Promise.all(pendingWrites);
+    }
 
     return healed.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }

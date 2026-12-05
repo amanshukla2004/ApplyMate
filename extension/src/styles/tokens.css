@@ -1,3 +1,9 @@
+/*
+ * Purpose: Defines CSS custom properties for light and dark themes, color palettes, typography, radii, and elevation shadows.
+ * Main exports/functions: :root and :root[data-theme='dark'] CSS custom properties (--theme, --bg, --ink, --accent, etc.).
+ * Connections: Imports ./fonts/fonts.css; imported by src/styles/globals.css.
+ * Assumptions/risks: Dark theme relies on data-theme='dark' attribute set by hooks/useTheme.ts.
+ */
 @import './fonts/fonts.css';
 
 :root {

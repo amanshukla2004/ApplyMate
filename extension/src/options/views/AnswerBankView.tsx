@@ -1,3 +1,9 @@
+/*
+ * Purpose: Options view for creating, searching, filtering by category, copying, and deleting reusable Answer Bank Q&A records.
+ * Main exports/functions: AnswerBankViewProps interface, AnswerBankView component.
+ * Connections: Imports SavedAnswer/AnswerCategory (types/profile.ts) and UI primitives; rendered by Options.tsx.
+ * Assumptions/risks: Persistence is delegated to Options.tsx callbacks (onAdd, onDelete); Answer Bank is global across profiles.
+ */
 import React, { useState } from 'react';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';

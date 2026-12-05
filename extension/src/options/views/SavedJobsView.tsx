@@ -1,3 +1,9 @@
+/*
+ * Purpose: Options view for browsing, searching, filtering by type/status, and managing saved job postings.
+ * Main exports/functions: SavedJobsViewProps interface, SavedJobsView component.
+ * Connections: Imports SavedJobRecord/SavedJobStatus (types/savedJob.ts), SavedJobDetailModal, safeOpenExternalUrl (utils/security.ts), and UI primitives; rendered by Options.tsx (backed by savedJobRepository).
+ * Assumptions/risks: Relies on parent Options.tsx callbacks for updates, deletion, and AI re-extraction.
+ */
 import React, { useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { SavedJobRecord, SavedJobStatus } from '../../types/savedJob';
