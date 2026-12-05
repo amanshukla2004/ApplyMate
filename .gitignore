@@ -145,6 +145,9 @@ scratch/
 .gemini/
 **/.gemini/
 
+# Local / Archived Markdown Reports & Scratch Docs
+local-docs/
+
 # ------------------------------------------------------------------------------
 # Documentation & Markdown Files (All ignored, excluding README.md)
 # ------------------------------------------------------------------------------
@@ -153,12 +156,8 @@ MANUAL_TESTING_GUIDE.md
 **/*.md
 !README.md
 !readme.md
-!README2.md
-!readme2.md
 !**/README.md
 !**/readme.md
-!**/README2.md
-!**/readme2.md
 
 
 
